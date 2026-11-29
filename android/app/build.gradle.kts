@@ -20,7 +20,7 @@ android {
 
     defaultConfig {
         applicationId = "online.codyuhi.copypastetool"
-        minSdk = 24
+        minSdk = 33
         targetSdk = 37
         versionName = appVersionName
         versionCode = appVersionCode
