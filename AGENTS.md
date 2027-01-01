@@ -48,4 +48,5 @@
 ## Android Client Notes
 - Build & Lint: `cd android && ./gradlew lintDebug testDebugUnitTest assembleDebug`
 - Release Build: `cd android && ./gradlew assembleRelease -PappVersionName=1.0.0`
+- Releases are minified with R8, debug builds are not. Drive new API calls in a minified build on an emulator before releasing: R8 once removed a response class, which broke every call that returned it.
 - Install: `python3 ~/dev/repos/skills/skills/create-android-app/scripts/install_apk.py copy-paste-tool 1.0.0` or `--apk android/app/build/outputs/apk/debug/app-debug.apk`
