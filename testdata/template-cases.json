@@ -1,0 +1,413 @@
+{
+  "now": [
+    2027,
+    1,
+    2,
+    3,
+    4
+  ],
+  "cases": [
+    {
+      "name": "plain text",
+      "text": "Hello $1 {brace}",
+      "templated": false,
+      "fields": [],
+      "values": {},
+      "result": "Hello $1 {brace}"
+    },
+    {
+      "name": "text that only looks like a placeholder",
+      "text": "{{}} {{a b}} {{ x | y }} {{snippet: }}",
+      "templated": false,
+      "fields": [],
+      "values": {},
+      "result": "{{}} {{a b}} {{ x | y }} {{snippet: }}"
+    },
+    {
+      "name": "plain names, repeated and spaced",
+      "text": "Hi {{name}}, ticket {{ ticket_id }} on {{app-name.v2}}. Bye {{name}}.",
+      "templated": true,
+      "fields": [
+        {
+          "name": "name",
+          "default": null,
+          "choices": []
+        },
+        {
+          "name": "ticket_id",
+          "default": null,
+          "choices": []
+        },
+        {
+          "name": "app-name.v2",
+          "default": null,
+          "choices": []
+        }
+      ],
+      "values": {
+        "name": "Ana",
+        "ticket_id": "$1",
+        "app-name.v2": "\\web"
+      },
+      "result": "Hi Ana, ticket $1 on \\web. Bye Ana."
+    },
+    {
+      "name": "a plain name without a value stays visible",
+      "text": "{{id}} {{ user }}",
+      "templated": true,
+      "fields": [
+        {
+          "name": "id",
+          "default": null,
+          "choices": []
+        },
+        {
+          "name": "user",
+          "default": null,
+          "choices": []
+        }
+      ],
+      "values": {
+        "id": "",
+        "other": "x"
+      },
+      "result": "{{id}} {{ user }}"
+    },
+    {
+      "name": "values are not expanded again",
+      "text": "{{a}} {{b}}",
+      "templated": true,
+      "fields": [
+        {
+          "name": "a",
+          "default": null,
+          "choices": []
+        },
+        {
+          "name": "b",
+          "default": null,
+          "choices": []
+        }
+      ],
+      "values": {
+        "a": "{{b}}",
+        "b": "{{date}}"
+      },
+      "result": "{{b}} {{date}}"
+    },
+    {
+      "name": "date and time need no value",
+      "text": "On {{date}} at {{ time }}",
+      "templated": true,
+      "fields": [],
+      "values": {},
+      "result": "On 2027-01-02 at 03:04"
+    },
+    {
+      "name": "date with a default is an ordinary field",
+      "text": "{{date=tomorrow}} {{date}}",
+      "templated": true,
+      "fields": [
+        {
+          "name": "date",
+          "default": "tomorrow",
+          "choices": []
+        }
+      ],
+      "values": {
+        "date": "Friday"
+      },
+      "result": "Friday 2027-01-02"
+    },
+    {
+      "name": "default used when nothing was entered",
+      "text": "-n {{namespace = default }}",
+      "templated": true,
+      "fields": [
+        {
+          "name": "namespace",
+          "default": "default",
+          "choices": []
+        }
+      ],
+      "values": {},
+      "result": "-n default"
+    },
+    {
+      "name": "default replaced",
+      "text": "-n {{namespace=default}}",
+      "templated": true,
+      "fields": [
+        {
+          "name": "namespace",
+          "default": "default",
+          "choices": []
+        }
+      ],
+      "values": {
+        "namespace": "apps"
+      },
+      "result": "-n apps"
+    },
+    {
+      "name": "a cleared default becomes empty",
+      "text": "[{{note=none}}]",
+      "templated": true,
+      "fields": [
+        {
+          "name": "note",
+          "default": "none",
+          "choices": []
+        }
+      ],
+      "values": {
+        "note": ""
+      },
+      "result": "[]"
+    },
+    {
+      "name": "an empty default makes an optional field",
+      "text": "[{{note=}}]",
+      "templated": true,
+      "fields": [
+        {
+          "name": "note",
+          "default": "",
+          "choices": []
+        }
+      ],
+      "values": {},
+      "result": "[]"
+    },
+    {
+      "name": "defaults may contain most characters",
+      "text": "{{url=https://a.example/?q=1&b=2}}",
+      "templated": true,
+      "fields": [
+        {
+          "name": "url",
+          "default": "https://a.example/?q=1&b=2",
+          "choices": []
+        }
+      ],
+      "values": {},
+      "result": "https://a.example/?q=1&b=2"
+    },
+    {
+      "name": "choices",
+      "text": "to {{env= dev | staging|prod|dev| }}",
+      "templated": true,
+      "fields": [
+        {
+          "name": "env",
+          "default": "dev",
+          "choices": [
+            "dev",
+            "staging",
+            "prod"
+          ]
+        }
+      ],
+      "values": {},
+      "result": "to dev"
+    },
+    {
+      "name": "a single choice is a default",
+      "text": "{{env=dev|}}",
+      "templated": true,
+      "fields": [
+        {
+          "name": "env",
+          "default": "dev",
+          "choices": []
+        }
+      ],
+      "values": {},
+      "result": "dev"
+    },
+    {
+      "name": "a repeated name uses the first default",
+      "text": "{{env}} {{env=dev|prod}} {{env=x}}",
+      "templated": true,
+      "fields": [
+        {
+          "name": "env",
+          "default": "dev",
+          "choices": [
+            "dev",
+            "prod"
+          ]
+        }
+      ],
+      "values": {
+        "env": "prod"
+      },
+      "result": "prod prod prod"
+    },
+    {
+      "name": "nested snippet",
+      "text": "A {{snippet: My Sig }} Z",
+      "snippets": [
+        {
+          "name": "My Sig",
+          "text": "Regards, Cody"
+        },
+        {
+          "name": "My Sig",
+          "text": "second"
+        }
+      ],
+      "templated": true,
+      "fields": [],
+      "values": {},
+      "result": "A Regards, Cody Z"
+    },
+    {
+      "name": "fields and dates inside nested snippets",
+      "text": "{{name}}: {{snippet:Body}}",
+      "snippets": [
+        {
+          "name": "Body",
+          "text": "{{env=dev}} {{snippet:End}}"
+        },
+        {
+          "name": "End",
+          "text": "{{name}} {{date}}"
+        }
+      ],
+      "templated": true,
+      "fields": [
+        {
+          "name": "name",
+          "default": null,
+          "choices": []
+        },
+        {
+          "name": "env",
+          "default": "dev",
+          "choices": []
+        }
+      ],
+      "values": {
+        "name": "N"
+      },
+      "result": "N: dev N 2027-01-02"
+    },
+    {
+      "name": "the same snippet twice is fine",
+      "text": "{{snippet:A}}{{snippet:A}}",
+      "snippets": [
+        {
+          "name": "A",
+          "text": "x"
+        }
+      ],
+      "templated": true,
+      "fields": [],
+      "values": {},
+      "result": "xx"
+    },
+    {
+      "name": "missing snippet",
+      "text": "{{snippet:Nope}}",
+      "templated": true,
+      "error": "There is no snippet named \"Nope\"."
+    },
+    {
+      "name": "snippet names are case sensitive",
+      "text": "{{snippet:sig}}",
+      "snippets": [
+        {
+          "name": "Sig",
+          "text": "x"
+        }
+      ],
+      "templated": true,
+      "error": "There is no snippet named \"sig\"."
+    },
+    {
+      "name": "a snippet that includes itself",
+      "text": "{{snippet:A}}",
+      "snippets": [
+        {
+          "name": "A",
+          "text": "a {{snippet:A}}"
+        }
+      ],
+      "templated": true,
+      "error": "\"A\" includes itself."
+    },
+    {
+      "name": "snippets that include each other",
+      "text": "{{snippet:B}}",
+      "snippets": [
+        {
+          "name": "A",
+          "text": "{{snippet:B}}"
+        },
+        {
+          "name": "B",
+          "text": "{{snippet:A}}"
+        }
+      ],
+      "templated": true,
+      "error": "\"B\" includes itself."
+    },
+    {
+      "name": "runaway nesting",
+      "text": "{{snippet:S11}}",
+      "snippets": [
+        {
+          "name": "S0",
+          "text": "x"
+        },
+        {
+          "name": "S1",
+          "text": "{{snippet:S0}}{{snippet:S0}}"
+        },
+        {
+          "name": "S2",
+          "text": "{{snippet:S1}}{{snippet:S1}}"
+        },
+        {
+          "name": "S3",
+          "text": "{{snippet:S2}}{{snippet:S2}}"
+        },
+        {
+          "name": "S4",
+          "text": "{{snippet:S3}}{{snippet:S3}}"
+        },
+        {
+          "name": "S5",
+          "text": "{{snippet:S4}}{{snippet:S4}}"
+        },
+        {
+          "name": "S6",
+          "text": "{{snippet:S5}}{{snippet:S5}}"
+        },
+        {
+          "name": "S7",
+          "text": "{{snippet:S6}}{{snippet:S6}}"
+        },
+        {
+          "name": "S8",
+          "text": "{{snippet:S7}}{{snippet:S7}}"
+        },
+        {
+          "name": "S9",
+          "text": "{{snippet:S8}}{{snippet:S8}}"
+        },
+        {
+          "name": "S10",
+          "text": "{{snippet:S9}}{{snippet:S9}}"
+        },
+        {
+          "name": "S11",
+          "text": "{{snippet:S10}}{{snippet:S10}}"
+        }
+      ],
+      "templated": true,
+      "error": "Too many nested snippets."
+    }
+  ]
+}

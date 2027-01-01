@@ -45,6 +45,7 @@ import online.codyuhi.copypastetool.ui.components.AddEditSnippetDialog
 import online.codyuhi.copypastetool.ui.components.CedarThemeToggle
 import online.codyuhi.copypastetool.ui.components.LocalNetworkBanner
 import online.codyuhi.copypastetool.ui.components.LocalHasTrash
+import online.codyuhi.copypastetool.ui.components.LocalTemplates
 import online.codyuhi.copypastetool.ui.components.Lucide
 import online.codyuhi.copypastetool.ui.favorites.FavoritesScreen
 import online.codyuhi.copypastetool.ui.favorites.FavoritesViewModel
@@ -132,6 +133,7 @@ fun AppScaffold(
     }
 
     val snippetsUiState by snippetsViewModel.uiState.collectAsState()
+    val templateContext by snippetsViewModel.templateContext.collectAsState()
     val favoritesUiState by favoritesViewModel.uiState.collectAsState()
     val sectionsUiState by sectionsViewModel.uiState.collectAsState()
     val settingsUiState by settingsViewModel.uiState.collectAsState()
@@ -272,7 +274,7 @@ fun AppScaffold(
                     )
                 }
 
-                CompositionLocalProvider(LocalHasTrash provides hasAccount) {
+                CompositionLocalProvider(LocalHasTrash provides hasAccount, LocalTemplates provides templateContext) {
                     if (historyUiState != null) {
                         HistoryScreen(
                             state = historyUiState!!,

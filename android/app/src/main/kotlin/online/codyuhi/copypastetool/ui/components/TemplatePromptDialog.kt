@@ -10,6 +10,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -17,31 +23,46 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import online.codyuhi.copypastetool.domain.NamedText
+import online.codyuhi.copypastetool.domain.Template
 import online.codyuhi.copypastetool.domain.TemplateHelper
 import online.codyuhi.copypastetool.ui.theme.Cedar
 import online.codyuhi.copypastetool.ui.theme.MonoSmall
 
+/** What [SnippetCard] needs to resolve placeholders. */
+data class TemplateContext(
+    val snippets: List<NamedText> = emptyList(),
+    val lastValues: Map<String, String> = emptyMap(),
+    val onUsed: (Map<String, String>) -> Unit = {},
+)
+
+val LocalTemplates = staticCompositionLocalOf { TemplateContext() }
+
 @Composable
 fun TemplatePromptDialog(
     snippetName: String,
-    templateText: String,
-    placeholders: List<String>,
+    template: Template,
+    lastValues: Map<String, String>,
     onDismiss: () -> Unit,
-    onCopy: (String) -> Unit,
+    onCopy: (Map<String, String>) -> Unit,
 ) {
     val variableMap = remember {
         mutableStateMapOf<String, String>().apply {
-            placeholders.forEach { put(it, "") }
+            template.fields.forEach { put(it.name, it.default ?: lastValues[it.name].orEmpty()) }
         }
     }
 
     val previewText = remember(variableMap.toMap()) {
-        TemplateHelper.interpolate(templateText, variableMap)
+        TemplateHelper.render(template, variableMap)
     }
 
     AlertDialog(
@@ -74,7 +95,17 @@ fun TemplatePromptDialog(
                     color = Cedar.colors.ink2
                 )
 
-                placeholders.forEach { placeholder ->
+                template.fields.forEach { field ->
+                    val placeholder = field.name
+                    if (field.choices.isNotEmpty()) {
+                        ChoiceField(
+                            label = TemplateHelper.formatLabel(placeholder),
+                            value = variableMap[placeholder].orEmpty(),
+                            choices = field.choices,
+                            onSelect = { variableMap[placeholder] = it }
+                        )
+                        return@forEach
+                    }
                     OutlinedTextField(
                         value = variableMap[placeholder] ?: "",
                         onValueChange = { variableMap[placeholder] = it },
@@ -124,7 +155,7 @@ fun TemplatePromptDialog(
             CedarButton(
                 text = "Copy to Clipboard",
                 onClick = {
-                    onCopy(previewText)
+                    onCopy(variableMap.toMap())
                 }
             )
         },
@@ -136,4 +167,43 @@ fun TemplatePromptDialog(
         containerColor = Cedar.colors.surface,
         shape = MaterialTheme.shapes.medium
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChoiceField(label: String, value: String, choices: List<String>, onSelect: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            singleLine = true,
+            shape = MaterialTheme.shapes.small,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = Cedar.colors.surface,
+                unfocusedContainerColor = Cedar.colors.surface,
+                focusedBorderColor = Cedar.colors.spruce,
+                unfocusedBorderColor = Cedar.colors.lineStrong,
+                focusedTextColor = Cedar.colors.ink,
+                unfocusedTextColor = Cedar.colors.ink
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            choices.forEach { choice ->
+                DropdownMenuItem(
+                    text = { Text(choice) },
+                    onClick = {
+                        onSelect(choice)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
 }

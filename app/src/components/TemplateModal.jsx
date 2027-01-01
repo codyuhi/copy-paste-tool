@@ -1,28 +1,29 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { interpolateTemplate, getTemplateMemory, saveTemplateMemory, formatVariableLabel } from '../utils/templates';
+import { renderTemplate, getTemplateMemory, saveTemplateMemory, formatVariableLabel } from '../utils/templates';
 
 const TemplateModal = ({
   isOpen,
   onClose,
-  templateData, // { name, pasteValue, placeholders }
+  templateData, // { name, template }
+  remember, // whether entered values may be stored in this browser
   onConfirm
 }) => {
   const [variables, setVariables] = useState({});
   const firstInputRef = useRef(null);
 
   useEffect(() => {
-    if (isOpen && templateData && templateData.placeholders) {
+    if (isOpen && templateData) {
       const memory = getTemplateMemory();
       const initial = {};
-      templateData.placeholders.forEach((p) => {
-        initial[p] = memory[p] || '';
+      templateData.template.fields.forEach((f) => {
+        initial[f.name] = f.default ?? (Object.hasOwn(memory, f.name) ? memory[f.name] : '');
       });
       setVariables(initial);
 
       // Focus first input
       setTimeout(() => {
         firstInputRef.current?.focus();
-        firstInputRef.current?.select();
+        firstInputRef.current?.select?.();
       }, 50);
     }
   }, [isOpen, templateData]);
@@ -38,28 +39,24 @@ const TemplateModal = ({
 
   const handleSubmit = (e) => {
     if (e) e.preventDefault();
-    saveTemplateMemory(variables);
-    const finalResult = interpolateTemplate(templateData.pasteValue, variables, false);
-    onConfirm(finalResult);
+    if (remember) saveTemplateMemory(variables);
+    onConfirm(renderTemplate(templateData.template, variables));
   };
 
-  const previewText = interpolateTemplate(templateData.pasteValue, variables, false);
+  const previewText = renderTemplate(templateData.template, variables);
 
   return (
-    <div className="modal-backdrop show" onClick={onClose} role="dialog" aria-modal="true">
-      <div 
-        className="modal-content template-modal" 
-        onClick={(e) => e.stopPropagation()}
-        style={{ maxWidth: '540px' }}
-      >
+    <div className="template-modal">
+      <div className="template-backdrop" onClick={onClose} />
+      <dialog open aria-labelledby="template-title">
         <div className="modal-header">
-          <div className="modal-title-wrap">
-            <h3 className="modal-title">Fill Template</h3>
+          <div>
+            <h3 className="modal-title" id="template-title">Fill Template</h3>
             <span className="template-snippet-name">{templateData.name}</span>
           </div>
-          <button 
-            type="button" 
-            className="btn-modal-close" 
+          <button
+            type="button"
+            className="modal-close"
             onClick={onClose}
             aria-label="Close template prompt"
           >
@@ -71,13 +68,13 @@ const TemplateModal = ({
         </div>
 
         <form onSubmit={handleSubmit}>
-          <div className="modal-body">
+          <div>
             <p className="template-instructions">
-              Enter values for each placeholder. Values are remembered for quick reuse.
+              Enter values for each placeholder.{remember && ' Values are remembered for quick reuse.'}
             </p>
 
             <div className="template-inputs-grid">
-              {templateData.placeholders.map((placeholder, idx) => {
+              {templateData.template.fields.map(({ name: placeholder, choices }, idx) => {
                 const inputId = `template-var-${placeholder}`;
                 return (
                   <div key={placeholder} className="form-group template-var-group">
@@ -85,15 +82,27 @@ const TemplateModal = ({
                       <span>{formatVariableLabel(placeholder)}</span>
                       <code className="var-token-pill">{`{{${placeholder}}}`}</code>
                     </label>
-                    <input
-                      ref={idx === 0 ? firstInputRef : null}
-                      id={inputId}
-                      type="text"
-                      className="form-input"
-                      value={variables[placeholder] || ''}
-                      onChange={(e) => handleChange(placeholder, e.target.value)}
-                      placeholder={`Enter ${placeholder}...`}
-                    />
+                    {choices.length > 0 ? (
+                      <select
+                        ref={idx === 0 ? firstInputRef : null}
+                        id={inputId}
+                        className="form-input"
+                        value={variables[placeholder] ?? choices[0]}
+                        onChange={(e) => handleChange(placeholder, e.target.value)}
+                      >
+                        {choices.map((choice) => <option key={choice}>{choice}</option>)}
+                      </select>
+                    ) : (
+                      <input
+                        ref={idx === 0 ? firstInputRef : null}
+                        id={inputId}
+                        type="text"
+                        className="form-input"
+                        value={variables[placeholder] || ''}
+                        onChange={(e) => handleChange(placeholder, e.target.value)}
+                        placeholder={`Enter ${placeholder}...`}
+                      />
+                    )}
                   </div>
                 );
               })}
@@ -107,11 +116,11 @@ const TemplateModal = ({
             </div>
           </div>
 
-          <div className="modal-footer">
+          <div className="modal-actions">
             <button type="button" className="btn btn-cancel" onClick={onClose}>
               Cancel
             </button>
-            <button type="submit" className="btn btn-submit">
+            <button type="submit" className="btn btn-primary">
               <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" style={{ marginRight: '6px' }}>
                 <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
                 <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
@@ -120,7 +129,7 @@ const TemplateModal = ({
             </button>
           </div>
         </form>
-      </div>
+      </dialog>
     </div>
   );
 };

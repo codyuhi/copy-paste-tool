@@ -9,7 +9,7 @@ import AuthView from './components/AuthView';
 import { createSync } from './utils/sync';
 import { findSnippet, linkFavorites, newId, withIds } from './utils/snippets';
 import { getAuthToken, getStoredUser, apiGetMe, apiLogout, apiFetchLihimData, apiSaveLihimData, apiFetchTrash, apiFetchVersions, apiRestoreItem, apiDeleteItem, apiEmptyTrash } from './utils/api';
-import { extractPlaceholders } from './utils/templates';
+import { parseTemplate, renderTemplate } from './utils/templates';
 import ThemeToggle from './components/ThemeToggle';
 
 // Tapping the header title this many times in quick succession toggles the
@@ -47,11 +47,11 @@ function App() {
   });
 
   // Toast Notification State
-  const [toast, setToast] = useState({ visible: false, message: '' });
+  const [toast, setToast] = useState({ visible: false, message: '', isError: false });
   const toastTimeoutRef = useRef(null);
 
   // Template Prompt State (COPY-4)
-  const [templatePrompt, setTemplatePrompt] = useState(null); // { name, pasteValue, placeholders }
+  const [templatePrompt, setTemplatePrompt] = useState(null); // { name, template }
 
   // Keyboard Navigation & Hotkeys State (COPY-5)
   const [keyboardNavIndex, setKeyboardNavIndex] = useState(-1);
@@ -180,14 +180,14 @@ function App() {
   }, [librarySync]);
 
   // Display Toast Notification
-  const showToast = (message) => {
+  const showToast = (message, isError = false) => {
     if (toastTimeoutRef.current) {
       clearTimeout(toastTimeoutRef.current);
     }
-    setToast({ visible: true, message });
+    setToast({ visible: true, message, isError });
     toastTimeoutRef.current = setTimeout(() => {
-      setToast({ visible: false, message: '' });
-    }, 3000);
+      setToast((t) => ({ ...t, visible: false }));
+    }, isError ? 6000 : 3000);
   };
 
   // Cleanup timeout on unmount
@@ -251,14 +251,20 @@ function App() {
     }
   };
 
-  // Handle Clipboard Copy - checks for template placeholders (COPY-4)
+  // Copy a snippet, first asking for values if it has fields to fill in (COPY-4, COPY-9)
   const handleCopy = async (name, value) => {
-    const placeholders = extractPlaceholders(value);
-    if (placeholders.length > 0) {
-      setTemplatePrompt({ name, pasteValue: value, placeholders });
+    let template;
+    try {
+      template = parseTemplate(value, sections.flatMap((s) => s.sectionButtons));
+    } catch (err) {
+      showToast(`Can't copy "${name}". ${err.message}`, true);
       return;
     }
-    await performCopy(name, value);
+    if (template.fields.length > 0) {
+      setTemplatePrompt({ name, template });
+      return;
+    }
+    await performCopy(name, renderTemplate(template));
   };
 
   // Confirm and copy interpolated template (COPY-4)
@@ -661,7 +667,7 @@ function App() {
           localFavorites={favorites}
           showToast={showToast}
         />
-        <div className={`toast ${toast.visible ? 'show' : ''}`}>
+        <div className={`toast ${toast.visible ? 'show' : ''} ${toast.isError ? 'error' : ''}`}>
           {toast.message}
         </div>
       </div>
@@ -883,6 +889,7 @@ function App() {
         onClearAll={handleClearAll}
         onOpenTrash={() => setActiveModal('trash')}
         history={history}
+        keepDrafts={!isLihim}
         user={user}
         onLogout={handleLogout}
       />
@@ -892,11 +899,12 @@ function App() {
         isOpen={!!templatePrompt}
         onClose={() => setTemplatePrompt(null)}
         templateData={templatePrompt}
+        remember={!isLihim}
         onConfirm={handleConfirmTemplate}
       />
 
       {/* Floating Snackbar Toast */}
-      <div className={`toast ${toast.visible ? 'show' : ''}`}>
+      <div className={`toast ${toast.visible ? 'show' : ''} ${toast.isError ? 'error' : ''}`}>
         {toast.message}
       </div>
     </div>

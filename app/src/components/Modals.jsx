@@ -1,6 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
 import HistoryList from './HistoryList';
 
+const PlaceholderHint = () => (
+  <ul className="placeholder-hint" aria-label="Placeholder syntax">
+    <li><code>{'{{name}}'}</code> asks for a value</li>
+    <li><code>{'{{name=default}}'}</code> prefills it</li>
+    <li><code>{'{{env=dev|prod}}'}</code> offers choices</li>
+    <li><code>{'{{date}}'}</code> <code>{'{{time}}'}</code> fill themselves in</li>
+    <li><code>{'{{snippet:Name}}'}</code> inserts another snippet</li>
+  </ul>
+);
+
 const Modals = ({
   activeModal,
   onClose,
@@ -15,6 +25,7 @@ const Modals = ({
   onClearAll,
   onOpenTrash,
   history,
+  keepDrafts, // whether unfinished text may be stored in this browser
   user,
   onLogout
 }) => {
@@ -46,7 +57,7 @@ const Modals = ({
         setSectionName('');
       } else if (activeModal === 'button-add') {
         const draftKey = `cpt_draft_btn_${activeSectionIdx}`;
-        const draft = sessionStorage.getItem(draftKey);
+        const draft = keepDrafts ? sessionStorage.getItem(draftKey) : null;
         if (draft) {
           try {
             const parsed = JSON.parse(draft);
@@ -82,18 +93,24 @@ const Modals = ({
     prevModalRef.current = activeModal;
     prevSectionIdxRef.current = activeSectionIdx;
     prevCoordsRef.current = activeButtonCoords;
-  }, [activeModal, activeSectionIdx, activeButtonCoords]);
+  }, [activeModal, activeSectionIdx, activeButtonCoords, keepDrafts]);
+
+  // Nothing typed in one view may reach the other, or its drafts.
+  useEffect(() => {
+    setButtonName('');
+    setPasteValue('');
+  }, [keepDrafts]);
 
   // Persist draft for active button addition so it survives window switching or background syncs
   useEffect(() => {
-    if (activeModal === 'button-add' && activeSectionIdx !== null) {
+    if (keepDrafts && activeModal === 'button-add' && activeSectionIdx !== null) {
       if (buttonName || pasteValue) {
         sessionStorage.setItem(`cpt_draft_btn_${activeSectionIdx}`, JSON.stringify({ buttonName, pasteValue }));
       } else {
         sessionStorage.removeItem(`cpt_draft_btn_${activeSectionIdx}`);
       }
     }
-  }, [activeModal, activeSectionIdx, buttonName, pasteValue]);
+  }, [keepDrafts, activeModal, activeSectionIdx, buttonName, pasteValue]);
 
   if (!activeModal) return null;
 
@@ -108,7 +125,7 @@ const Modals = ({
   const handleAddButtonSubmit = (e) => {
     e.preventDefault();
     if (!buttonName.trim() || !pasteValue.trim()) return;
-    sessionStorage.removeItem(`cpt_draft_btn_${activeSectionIdx}`);
+    if (keepDrafts) sessionStorage.removeItem(`cpt_draft_btn_${activeSectionIdx}`);
     onAddButton(activeSectionIdx, buttonName.trim(), pasteValue);
     setButtonName('');
     setPasteValue('');
@@ -116,7 +133,7 @@ const Modals = ({
   };
 
   const handleCancelAddButton = () => {
-    sessionStorage.removeItem(`cpt_draft_btn_${activeSectionIdx}`);
+    if (keepDrafts) sessionStorage.removeItem(`cpt_draft_btn_${activeSectionIdx}`);
     setButtonName('');
     setPasteValue('');
     onClose();
@@ -314,6 +331,7 @@ const Modals = ({
                 onChange={(e) => setPasteValue(e.target.value)}
                 required
               />
+              <PlaceholderHint />
             </div>
             <div className="modal-actions">
               <button type="button" className="btn btn-cancel" onClick={handleCancelAddButton}>Cancel</button>
@@ -346,6 +364,7 @@ const Modals = ({
                 onChange={(e) => setPasteValue(e.target.value)}
                 required
               />
+              <PlaceholderHint />
             </div>
             <div className="modal-actions">
               <button type="button" className="btn btn-cancel" onClick={onClose}>Cancel</button>

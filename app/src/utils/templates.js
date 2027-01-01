@@ -1,53 +1,85 @@
 /**
- * Utility functions for variable template placeholders: {{var_name}}
+ * Snippet placeholders. Android has the same parser (domain/TemplateHelper.kt), and
+ * both run the cases in testdata/template-cases.json.
+ *
+ *   {{name}}            asks for a value
+ *   {{name=default}}    asks, prefilled
+ *   {{env=dev|prod}}    offers choices, the first one preselected
+ *   {{date}} {{time}}   filled in when copying
+ *   {{snippet:Name}}    inserts another snippet
  */
-
-const PLACEHOLDER_REGEX = /\{\{\s*([a-zA-Z0-9_\-\.]+)\s*\}\}/g;
+const TOKEN = /\{\{\s*(?:snippet:([^{}\n]*[^{}\s])|([a-zA-Z0-9_.-]+)\s*(?:=([^{}\n]*))?)\s*\}\}/g;
+const MAX_INCLUDES = 1000;
 const TEMPLATE_MEMORY_KEY = 'cpt_template_vars';
 
-/**
- * Extracts unique placeholder variable names from a text string.
- * e.g. "Hello {{name}}, your ticket {{id}} is updated. Contact {{name}}."
- * returns ['name', 'id']
- */
-export function extractPlaceholders(text) {
-  if (!text || typeof text !== 'string') return [];
-  const regex = new RegExp(PLACEHOLDER_REGEX.source, 'g');
-  const matches = [];
-  let match;
-  while ((match = regex.exec(text)) !== null) {
-    const varName = match[1].trim();
-    if (varName && !matches.includes(varName)) {
-      matches.push(varName);
-    }
-  }
-  return matches;
-}
+const pad = (n) => String(n).padStart(2, '0');
+const BUILT_IN = {
+  date: (now) => `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
+  time: (now) => `${pad(now.getHours())}:${pad(now.getMinutes())}`
+};
+
+/** Whether copying the text involves more than the text itself. */
+export const hasPlaceholders = (text) => (text || '').search(TOKEN) !== -1;
 
 /**
- * Checks whether a text contains one or more placeholders.
+ * Parses a snippet and the snippets it includes.
+ * @param {{buttonName: string, pasteValue: string}[]} snippets where {{snippet:Name}} looks
+ * @returns {{parts: object[], fields: {name: string, default: ?string, choices: string[]}[]}}
+ * @throws {Error} with a message for the user when an included snippet can't be inserted
  */
-export function hasPlaceholders(text) {
-  if (!text || typeof text !== 'string') return false;
-  const regex = new RegExp(PLACEHOLDER_REGEX.source, 'g');
-  return regex.test(text);
+export function parseTemplate(text, snippets = []) {
+  const parts = [];
+  const fields = new Map();
+  let includes = 0;
+
+  const addField = (name, spec) => {
+    if (!fields.has(name)) fields.set(name, { name, default: null, choices: [] });
+    const field = fields.get(name);
+    if (spec === undefined || field.default !== null) return;
+    const choices = [...new Set(spec.split('|').map((c) => c.trim()).filter(Boolean))];
+    field.default = choices[0] ?? '';
+    if (choices.length > 1) field.choices = choices;
+  };
+
+  const parse = (source, open) => {
+    let end = 0;
+    for (const match of (source || '').matchAll(TOKEN)) {
+      const [raw, included, name, spec] = match;
+      parts.push({ text: source.slice(end, match.index) });
+      end = match.index + raw.length;
+      if (included !== undefined) {
+        const wanted = included.trim();
+        const snippet = snippets.find((s) => s.buttonName === wanted);
+        if (!snippet) throw new Error(`There is no snippet named "${wanted}".`);
+        if (open.includes(snippet)) throw new Error(`"${wanted}" includes itself.`);
+        if (++includes > MAX_INCLUDES) throw new Error('Too many nested snippets.');
+        parse(snippet.pasteValue, [...open, snippet]);
+      } else if (spec === undefined && Object.hasOwn(BUILT_IN, name)) {
+        parts.push({ builtIn: name });
+      } else {
+        addField(name, spec);
+        parts.push({ field: name, raw });
+      }
+    }
+    parts.push({ text: (source || '').slice(end) });
+  };
+
+  parse(text, []);
+  return { parts, fields: [...fields.values()] };
 }
 
-/**
- * Interpolates variables into a template string.
- * If a variable is provided in the `variables` map, its value is used.
- * Otherwise, the placeholder itself is retained (or empty if fallbackToEmpty=true).
- */
-export function interpolateTemplate(text, variables = {}, fallbackToEmpty = false) {
-  if (!text || typeof text !== 'string') return '';
-  const regex = new RegExp(PLACEHOLDER_REGEX.source, 'g');
-  return text.replace(regex, (match, rawVarName) => {
-    const varName = rawVarName.trim();
-    if (variables[varName] !== undefined && variables[varName] !== null && variables[varName] !== '') {
-      return variables[varName];
-    }
-    return fallbackToEmpty ? '' : match;
-  });
+/** The text to copy. A field without a value or default stays visible as written. */
+export function renderTemplate({ parts, fields }, values = {}, now = new Date()) {
+  const defaults = new Map(fields.map((f) => [f.name, f.default]));
+  return parts
+    .map((part) => {
+      if (part.builtIn) return BUILT_IN[part.builtIn](now);
+      if (!part.field) return part.text;
+      const fallback = defaults.get(part.field);
+      const value = Object.hasOwn(values, part.field) ? values[part.field] : fallback;
+      return value || (fallback === null ? part.raw : '');
+    })
+    .join('');
 }
 
 /**

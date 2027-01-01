@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
 import online.codyuhi.copypastetool.ui.theme.ThemeMode
 
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -22,6 +23,7 @@ class SettingsRepository(private val context: Context) {
         val USERNAME = stringPreferencesKey("username")
         val USER_ID = stringPreferencesKey("user_id")
         val LAST_SYNC_TIME = longPreferencesKey("last_sync_time")
+        val TEMPLATE_VALUES = stringPreferencesKey("template_values")
         val LOCAL_NETWORK_GRANTED = booleanPreferencesKey("local_network_granted")
     }
 
@@ -52,6 +54,18 @@ class SettingsRepository(private val context: Context) {
     val hasLocalNetworkAccess: Flow<Boolean> = context.dataStore.data.map { prefs ->
         prefs[Keys.LOCAL_NETWORK_GRANTED] ?: false
     }
+
+    /** The values last entered for snippet placeholders, by name. */
+    val templateValues: Flow<Map<String, String>> = context.dataStore.data.map { prefs -> decodeValues(prefs[Keys.TEMPLATE_VALUES]) }
+
+    suspend fun rememberTemplateValues(values: Map<String, String>) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.TEMPLATE_VALUES] = Json.encodeToString(decodeValues(prefs[Keys.TEMPLATE_VALUES]) + values)
+        }
+    }
+
+    private fun decodeValues(json: String?): Map<String, String> =
+        json?.let { runCatching { Json.decodeFromString<Map<String, String>>(it) }.getOrNull() }.orEmpty()
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { prefs ->

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import online.codyuhi.copypastetool.data.db.SectionEntity
 import online.codyuhi.copypastetool.ui.theme.Cedar
 import online.codyuhi.copypastetool.ui.theme.Mono
+import online.codyuhi.copypastetool.ui.theme.MonoSmall
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -165,6 +166,19 @@ fun AddEditSnippetDialog(
                         focusedTextColor = Cedar.colors.ink,
                         unfocusedTextColor = Cedar.colors.ink
                     )
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = """
+                        {{name}} asks for a value
+                        {{name=default}} prefills it
+                        {{env=dev|prod}} offers choices
+                        {{date}} {{time}} fill themselves in
+                        {{snippet:Name}} inserts another snippet
+                    """.trimIndent(),
+                    style = MonoSmall,
+                    color = Cedar.colors.ink3
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))

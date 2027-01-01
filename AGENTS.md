@@ -41,8 +41,15 @@
 - Deleting a trashed snippet forever also deletes its earlier versions.
 - Clients keep no copy of the trash. They send unsent edits before reading it and sync again after a restore. An Android phone without an account has no trash.
 
+## Placeholders
+- `{{name}}` asks for a value, `{{name=default}}` prefills it, `{{env=dev|prod}}` is a dropdown with the first choice selected, `{{date}}` (YYYY-MM-DD) and `{{time}}` (24-hour HH:MM) are filled in from the device's clock, `{{snippet:Name}}` inserts another snippet. A snippet with no fields copies without a prompt.
+- There are two parsers: `app/src/utils/templates.js` and `domain/TemplateHelper.kt`. Both test suites run `testdata/template-cases.json`. Change all three together.
+- A default or first choice wins over the last value used. Only plain `{{name}}` fields are prefilled from memory (`cpt_template_vars` on the web, `template_values` in DataStore).
+- Snippets are found by exact name (the first match wins) within the current view, so lihim snippets can't be inserted from the regular view or the other way round.
+
 ## Lihim
 - Admins open it by tapping the header title 5 times within 2.5s (web and Android); tap 5 times again or use Exit to leave.
+- Values entered in a placeholder prompt and unfinished "Add Button" drafts are not stored in the lihim view either.
 - The lihim view shows only lihim sections/favorites. Decrypted data lives in memory only: never `localStorage` (web) or Room (Android). The lihim trash and history are sealed the same way and follow the same rule. Android drops it in `onStop`; the web drops it on refresh, exit, or sign out.
 
 ## Android Client Notes

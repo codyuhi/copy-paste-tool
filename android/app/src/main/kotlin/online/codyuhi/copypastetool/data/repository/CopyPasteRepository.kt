@@ -82,6 +82,13 @@ class CopyPasteRepository(
             if (lihim) lihimStore.favorites(hidden) else room
         }
 
+    val templateValues: Flow<Map<String, String>> = settingsRepository.templateValues
+
+    /** Remembers entered placeholder values, except in lihim: those never reach the disk. */
+    suspend fun rememberTemplateValues(values: Map<String, String>) {
+        if (!_isLihim.value) settingsRepository.rememberTemplateValues(values)
+    }
+
     /**
      * Fetches and shows the lihim set. Returns false (and changes nothing) when the
      * server refuses, which it does with a 404 for anyone but a signed-in admin.

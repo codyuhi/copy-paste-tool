@@ -12,6 +12,8 @@ import online.codyuhi.copypastetool.data.db.SectionEntity
 import online.codyuhi.copypastetool.data.repository.CopyPasteRepository
 import online.codyuhi.copypastetool.data.repository.SectionWithButtons
 import online.codyuhi.copypastetool.data.repository.SyncStatus
+import online.codyuhi.copypastetool.domain.NamedText
+import online.codyuhi.copypastetool.ui.components.TemplateContext
 
 data class SnippetsUiState(
     val sections: List<SectionWithButtons> = emptyList(),
@@ -80,6 +82,22 @@ class SnippetsViewModel(
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = SnippetsUiState()
     )
+
+    /** What placeholders are resolved with: all snippets on screen or not, and the last values. */
+    val templateContext: StateFlow<TemplateContext> = combine(
+        repository.sectionsWithButtons,
+        repository.templateValues
+    ) { sections, values ->
+        TemplateContext(
+            snippets = sections.flatMap { s -> s.buttons.map { NamedText(it.buttonName, it.pasteValue) } },
+            lastValues = values,
+            onUsed = ::rememberTemplateValues
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), TemplateContext())
+
+    private fun rememberTemplateValues(values: Map<String, String>) {
+        viewModelScope.launch { repository.rememberTemplateValues(values) }
+    }
 
     fun onSearchQueryChange(newQuery: String) {
         _searchQuery.value = newQuery

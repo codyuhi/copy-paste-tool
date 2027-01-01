@@ -75,6 +75,11 @@ android {
     }
 }
 
+// Shared with the web tests. Without this, Gradle would reuse old results after an edit.
+tasks.withType<Test>().configureEach {
+    inputs.file(rootProject.file("../testdata/template-cases.json")).withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
