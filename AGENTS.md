@@ -12,6 +12,7 @@
   - `internal/auth`: bcrypt password hashing, JWT Bearer token generation and context extraction.
   - `internal/database`: SQLite initialization and schema migration for `users` and `user_data`.
   - `internal/handlers`: REST API endpoints for `/api/auth/register`, `/api/auth/login`, `/api/auth/me`, `/api/auth/logout`, `/api/data` (GET/PUT), `/api/lihim/data` (GET/PUT), and `/healthz`.
+  - `internal/history`: trash and earlier versions (`history` table) with a 7-day expiry.
   - `internal/lihim`: AES-256-GCM sealing for the lihim snippet set (`lihim_data` table, user id bound as AAD). Key from `LIHIM_KEY`; admins from `ADMIN_USERNAMES` (comma separated). Both come from Vault `secret/copy-paste-tool/lihim`. Without a key, or for non-admins, every `/api/lihim/*` request is a 404.
 - **Web Frontend (`/app`)**: React SPA + Vite, Cedar design tokens in `index.css`, offline `localStorage` helper (`storage.js`) and REST sync client (`api.js`). Served by Go backend runner.
 - **Android Client (`/android`)**: Native Kotlin + Jetpack Compose + Material 3 themed with Cedar (`cedar-design-system`), Room DB offline cache (`copypaste.db`), WorkManager background sync, OkHttp with Sablier cold-start wake handling, 1-tap copy to system clipboard with tactile haptic feedback, Quick Settings tile (`CopyPasteTileService`), Android Share Target (`ACTION_SEND`), and Galaxy Z Fold content-first adaptive layout (≥85% width to main content).
@@ -32,9 +33,17 @@
 - Android pulls when the app opens; the 30-minute worker only contacts the server when there are unsent edits. Web syncs on load, focus and reconnect.
 - Lihim data has IDs but no revision or merge: the last save wins.
 
+## Trash and version history
+- The server records what a save removes (`snippets.Diff` in `library.commit`), so deletes and edits from any client are caught. Every write to a library must go through `library.commit`.
+- Routes, under `/api` and `/api/lihim`: `GET`/`DELETE /trash`, `GET /snippets/{id}/versions`, `POST /history/{id}/restore`, `DELETE /history/{id}`.
+- Items expire 7 days after the delete or edit (`history.Retention`). Expired items are never returned, and are purged at startup (the server may have been scaled to zero) and every hour. Tests set the clock with `handlers.WithClock`.
+- Permanent deletion also overwrites the content in the database file (`secure_delete` plus a WAL checkpoint). Velero backups still hold it.
+- Deleting a trashed snippet forever also deletes its earlier versions.
+- Clients keep no copy of the trash. They send unsent edits before reading it and sync again after a restore. An Android phone without an account has no trash.
+
 ## Lihim
 - Admins open it by tapping the header title 5 times within 2.5s (web and Android); tap 5 times again or use Exit to leave.
-- The lihim view shows only lihim sections/favorites. Decrypted data lives in memory only: never `localStorage` (web) or Room (Android). Android drops it in `onStop`; the web drops it on refresh, exit, or sign out.
+- The lihim view shows only lihim sections/favorites. Decrypted data lives in memory only: never `localStorage` (web) or Room (Android). The lihim trash and history are sealed the same way and follow the same rule. Android drops it in `onStop`; the web drops it on refresh, exit, or sign out.
 
 ## Android Client Notes
 - Build & Lint: `cd android && ./gradlew lintDebug testDebugUnitTest assembleDebug`

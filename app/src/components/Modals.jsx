@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import HistoryList from './HistoryList';
 
 const Modals = ({
   activeModal,
@@ -12,6 +13,8 @@ const Modals = ({
   onReorderSections,
   onImportData,
   onClearAll,
+  onOpenTrash,
+  history,
   user,
   onLogout
 }) => {
@@ -251,6 +254,8 @@ const Modals = ({
             {activeModal === 'import' && 'Import JSON Data'}
             {activeModal === 'export' && 'Export Sections'}
             {activeModal === 'reorder-sections' && 'Reorder Sections'}
+            {activeModal === 'trash' && 'Trash'}
+            {activeModal === 'history' && `History of "${activeButtonCoords?.buttonName ?? ''}"`}
           </h3>
           <button className="modal-close" onClick={onClose}>
             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -429,13 +434,20 @@ const Modals = ({
               </div>
             </div>
 
+            <div className="settings-section">
+              <div className="settings-sec-title">Trash</div>
+              <button className="btn btn-cancel" style={{ width: '100%' }} onClick={onOpenTrash}>
+                Open Trash
+              </button>
+            </div>
+
             <div className="settings-section" style={{ borderLeft: '3px solid var(--danger-color)' }}>
               <div className="settings-sec-title" style={{ color: 'var(--danger-color)' }}>Danger Zone</div>
               <button 
                 className="btn btn-danger" 
                 style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
                 onClick={() => {
-                  if (confirm('THIS WILL DELETE ALL OF YOUR SECTIONS AND THEIR BUTTONS!\nAre you sure you want to delete all data?')) {
+                  if (confirm('This moves ALL of your sections and their buttons to Trash. You can restore them for 7 days.\nAre you sure you want to delete all data?')) {
                     onClearAll();
                     onClose();
                   }
@@ -449,6 +461,29 @@ const Modals = ({
               </button>
             </div>
           </div>
+        )}
+
+        {activeModal === 'trash' && (
+          <HistoryList
+            key="trash"
+            note="Deleted items stay here for 7 days, then they are permanently deleted."
+            emptyText="Trash is empty."
+            load={history.loadTrash}
+            onRestore={history.restore}
+            onDelete={history.remove}
+            onEmpty={history.emptyTrash}
+          />
+        )}
+
+        {activeModal === 'history' && activeButtonCoords && (
+          <HistoryList
+            key={activeButtonCoords.id}
+            note="Earlier versions are kept for 7 days after an edit, then they are permanently deleted."
+            emptyText="No earlier versions from the last 7 days."
+            load={() => history.loadVersions(activeButtonCoords.id)}
+            onRestore={history.restore}
+            onDelete={history.remove}
+          />
         )}
 
         {/* 5. Import Modal */}

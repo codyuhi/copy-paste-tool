@@ -8,7 +8,7 @@ import TemplateModal from './components/TemplateModal';
 import AuthView from './components/AuthView';
 import { createSync } from './utils/sync';
 import { findSnippet, linkFavorites, newId, withIds } from './utils/snippets';
-import { getAuthToken, getStoredUser, apiGetMe, apiLogout, apiFetchLihimData, apiSaveLihimData } from './utils/api';
+import { getAuthToken, getStoredUser, apiGetMe, apiLogout, apiFetchLihimData, apiSaveLihimData, apiFetchTrash, apiFetchVersions, apiRestoreItem, apiDeleteItem, apiEmptyTrash } from './utils/api';
 import { extractPlaceholders } from './utils/templates';
 import ThemeToggle from './components/ThemeToggle';
 
@@ -69,6 +69,7 @@ function App() {
   // view are dropped instead of overwriting what is on screen.
   const viewGenRef = useRef(0);
   const lihimTapsRef = useRef([]);
+  const lihimSaveRef = useRef(null); // the newest lihim save
 
   const showSyncStatus = useCallback((status) => {
     if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
@@ -99,7 +100,8 @@ function App() {
     try {
       if (lihimRef.current) {
         showSyncStatus('saving');
-        await apiSaveLihimData(newSections, linked);
+        lihimSaveRef.current = apiSaveLihimData(newSections, linked);
+        await lihimSaveRef.current;
         showSyncStatus('saved');
       } else {
         librarySync.edit({ sections: newSections, favorites: linked });
@@ -396,9 +398,9 @@ function App() {
 
   const handleDeleteSection = (index) => {
     const sec = sections[index];
-    if (confirm(`Are you sure you want to delete the section "${sec.sectionName}" and all of its buttons?`)) {
+    if (confirm(`Move the section "${sec.sectionName}" and all of its buttons to Trash? You can restore it for 7 days.`)) {
       commit(sections.filter((s) => s.id !== sec.id), favorites);
-      showToast(`Deleted section "${sec.sectionName}"`);
+      showToast(`Moved section "${sec.sectionName}" to Trash`);
     }
   };
 
@@ -440,9 +442,9 @@ function App() {
     const found = findSnippet(sections, id);
     if (!found) return;
     const { buttonName } = found.button;
-    if (confirm(`Are you sure you want to delete the button "${buttonName}"?`)) {
+    if (confirm(`Move the button "${buttonName}" to Trash? You can restore it for 7 days.`)) {
       commit(replaceButtons(found.sectionIdx, (btns) => btns.filter((b) => b.id !== id)), favorites);
-      showToast(`Deleted button "${buttonName}"`);
+      showToast(`Moved button "${buttonName}" to Trash`);
     }
   };
 
@@ -485,7 +487,50 @@ function App() {
   // Clear all data
   const handleClearAll = () => {
     commit([], []);
-    showToast('All sections and favorites deleted.');
+    showToast('Moved everything to Trash.');
+  };
+
+  // Trash and earlier versions live on the server, so unsent edits go first and the
+  // library is fetched again after a restore.
+  const flushEdits = async () => {
+    if (!lihimRef.current) {
+      await librarySync.refresh();
+      return;
+    }
+    try {
+      await lihimSaveRef.current;
+    } catch {
+      lihimSaveRef.current = apiSaveLihimData(sectionsRef.current, favoritesRef.current);
+      await lihimSaveRef.current;
+    }
+  };
+  const history = {
+    loadTrash: async () => {
+      await flushEdits();
+      return apiFetchTrash(lihimRef.current);
+    },
+    loadVersions: async (snippetId) => {
+      await flushEdits();
+      return apiFetchVersions(lihimRef.current, snippetId);
+    },
+    restore: async (item) => {
+      const gen = viewGenRef.current;
+      const lihim = lihimRef.current;
+      await flushEdits();
+      await apiRestoreItem(lihim, item.id);
+      if (!lihim) {
+        await librarySync.refresh();
+      } else {
+        const fetched = await apiFetchLihimData();
+        if (!fetched || gen !== viewGenRef.current) return;
+        const data = withIds(fetched);
+        setSections(data.sections);
+        setFavorites(data.favorites);
+      }
+      showToast(`Restored "${item.kind === 'section' ? item.sectionName : item.snippets[0].buttonName}"`);
+    },
+    remove: (item) => apiDeleteItem(lihimRef.current, item.id),
+    emptyTrash: () => apiEmptyTrash(lihimRef.current)
   };
 
   // Auth Success Handler
@@ -583,6 +628,11 @@ function App() {
     } else if (action === 'edit') {
       setActiveButtonCoords(data);
       setActiveModal('button-edit');
+    } else if (action === 'history') {
+      const found = findSnippet(sections, data.id);
+      if (!found) return;
+      setActiveButtonCoords({ ...data, buttonName: found.button.buttonName });
+      setActiveModal('history');
     } else if (action === 'delete') {
       handleDeleteButton(data);
     } else if (action === 'remove-favorite') {
@@ -831,6 +881,8 @@ function App() {
         onReorderSections={handleReorderSections}
         onImportData={handleImportData}
         onClearAll={handleClearAll}
+        onOpenTrash={() => setActiveModal('trash')}
+        history={history}
         user={user}
         onLogout={handleLogout}
       />

@@ -59,7 +59,8 @@ describe('Lihim view', () => {
     expect(screen.getByTestId('brand-title')).toHaveTextContent('Lihim');
 
     // Lihim content never lands in localStorage.
-    expect(JSON.stringify({ ...localStorage })).not.toContain('Hidden Section');
+    expect(localStorageText()).toContain('Public Section');
+    expect(localStorageText()).not.toContain('Hidden Section');
 
     fireEvent.click(screen.getByLabelText('Exit Lihim'));
     await screen.findByRole('heading', { name: 'Public Section' });
@@ -86,7 +87,7 @@ describe('Lihim view', () => {
       expect(puts[0].url).toBe('/api/lihim/data');
       expect(puts[0].body).toContain('Second Hidden');
     });
-    expect(JSON.stringify({ ...localStorage })).not.toContain('Second Hidden');
+    expect(localStorageText()).not.toContain('Second Hidden');
   });
 
   it('does nothing for non-admin users', async () => {

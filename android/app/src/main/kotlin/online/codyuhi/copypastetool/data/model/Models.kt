@@ -42,6 +42,24 @@ data class PutDataRequest(
     val base: UserDataPayload?,
 )
 
+/** A trashed snippet or section, or an earlier version of a snippet. */
+@Serializable
+data class HistoryItem(
+    val id: String,
+    val kind: String,
+    val sectionName: String,
+    val snippets: List<CopyButton>,
+    val createdAt: String,
+    val expiresAt: String,
+) {
+    val isSection: Boolean get() = kind == "section"
+    val isVersion: Boolean get() = kind == "version"
+    val title: String get() = if (isSection) sectionName else snippets.first().buttonName
+}
+
+@Serializable
+data class HistoryItems(val items: List<HistoryItem>)
+
 @Serializable
 data class User(
     val id: String,

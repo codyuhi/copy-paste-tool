@@ -121,6 +121,12 @@ export const createSync = ({ onChange, onStatus }) => {
         }
       })();
       return running;
+    },
+
+    /** Like sync(), but never settles for a request that was already on its way. */
+    async refresh() {
+      await running?.catch(() => {});
+      return this.sync();
     }
   };
 };

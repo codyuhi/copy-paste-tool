@@ -24,6 +24,7 @@ type Handler struct {
 	db      *sql.DB
 	keyring *lihim.Keyring      // nil when LIHIM_KEY is not configured
 	admins  map[string]struct{} // lower-cased admin usernames
+	now     func() time.Time
 }
 
 // Option configures optional Handler features.
@@ -32,6 +33,11 @@ type Option func(*Handler)
 // WithLihim enables the encrypted lihim store.
 func WithLihim(k *lihim.Keyring) Option {
 	return func(h *Handler) { h.keyring = k }
+}
+
+// WithClock replaces the clock that history timestamps and expiry use.
+func WithClock(now func() time.Time) Option {
+	return func(h *Handler) { h.now = now }
 }
 
 // WithAdmins sets the usernames that are treated as admins.
@@ -46,7 +52,7 @@ func WithAdmins(usernames ...string) Option {
 }
 
 func NewHandler(db *sql.DB, opts ...Option) *Handler {
-	h := &Handler{db: db, admins: map[string]struct{}{}}
+	h := &Handler{db: db, admins: map[string]struct{}{}, now: time.Now}
 	for _, opt := range opts {
 		opt(h)
 	}
@@ -67,6 +73,7 @@ func (h *Handler) Routes() chi.Router {
 		protected.Get("/auth/me", h.Me)
 		protected.Get("/data", h.GetData)
 		protected.Put("/data", h.PutData)
+		h.historyRoutes(protected, h.regularLibrary)
 	})
 
 	r.Route("/lihim", h.lihimRoutes)
@@ -278,6 +285,23 @@ func loadUserData(q querier, userID string) (d snippets.Data, revision int64, up
 	return snippets.Normalize(d), revision, updatedAt, nil
 }
 
+func saveUserData(tx *sql.Tx, userID string, d snippets.Data, revision int64, now time.Time) error {
+	sectionsJSON, favoritesJSON, err := snippets.Encode(d)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`
+	INSERT INTO user_data (user_id, sections_json, favorites_json, revision, updated_at)
+	VALUES (?, ?, ?, ?, ?)
+	ON CONFLICT(user_id) DO UPDATE SET
+		sections_json = excluded.sections_json,
+		favorites_json = excluded.favorites_json,
+		revision = excluded.revision,
+		updated_at = excluded.updated_at;
+	`, userID, sectionsJSON, favoritesJSON, revision, now)
+	return err
+}
+
 func dataPayload(d snippets.Data, revision int64, updatedAt time.Time) models.UserDataPayload {
 	return models.UserDataPayload{Sections: d.Sections, Favorites: d.Favorites, Revision: revision, UpdatedAt: updatedAt}
 }
@@ -352,28 +376,11 @@ func (h *Handler) PutData(w http.ResponseWriter, r *http.Request) {
 		merged = snippets.Merge(nil, ours, current)
 	}
 
-	sectionsJSON, favoritesJSON, err := snippets.Encode(merged)
+	revision, updatedAt, err = h.regularLibrary().commit(tx, user.ID, current, merged, revision, updatedAt, h.now().UTC())
 	if err != nil {
-		respondError(w, http.StatusInternalServerError, "Failed to encode user data")
+		log.Printf("data: failed to save user %s: %v", user.ID, err)
+		respondError(w, http.StatusInternalServerError, "Failed to save user data")
 		return
-	}
-
-	if revision == 0 || !merged.Equal(current) {
-		revision++
-		updatedAt = time.Now().UTC()
-		_, err = tx.Exec(`
-		INSERT INTO user_data (user_id, sections_json, favorites_json, revision, updated_at)
-		VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT(user_id) DO UPDATE SET
-			sections_json = excluded.sections_json,
-			favorites_json = excluded.favorites_json,
-			revision = excluded.revision,
-			updated_at = excluded.updated_at;
-		`, user.ID, sectionsJSON, favoritesJSON, revision, updatedAt)
-		if err != nil {
-			respondError(w, http.StatusInternalServerError, "Failed to save user data")
-			return
-		}
 	}
 	if err := tx.Commit(); err != nil {
 		respondError(w, http.StatusInternalServerError, "Failed to save user data")

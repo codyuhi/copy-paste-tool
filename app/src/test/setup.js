@@ -22,6 +22,10 @@ const localStorageMock = (() => {
   };
 })();
 
+// Everything in localStorage as text. Spreading the mock would only show its length.
+globalThis.localStorageText = () =>
+  Array.from({ length: localStorage.length }, (_, i) => `${localStorage.key(i)}=${localStorage.getItem(localStorage.key(i))}`).join('\n');
+
 Object.defineProperty(globalThis, 'localStorage', {
   value: localStorageMock,
   writable: true

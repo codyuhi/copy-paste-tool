@@ -64,6 +64,13 @@ func main() {
 
 	h := handlers.NewHandler(db, handlerOptions()...)
 
+	h.PurgeExpired()
+	go func() {
+		for range time.Tick(time.Hour) {
+			h.PurgeExpired()
+		}
+	}()
+
 	// Liveness and readiness probe endpoint
 	r.Get("/healthz", h.HealthCheck)
 

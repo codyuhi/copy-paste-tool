@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/codyuhi/copy-paste-tool/backend/internal/auth"
+	"github.com/codyuhi/copy-paste-tool/backend/internal/history"
 	"github.com/codyuhi/copy-paste-tool/backend/internal/models"
 	"github.com/codyuhi/copy-paste-tool/backend/internal/snippets"
 	"github.com/go-chi/chi/v5"
@@ -62,44 +63,63 @@ func (h *Handler) lihimRoutes(r chi.Router) {
 	})
 	r.Get("/data", h.GetLihimData)
 	r.Put("/data", h.PutLihimData)
+	h.historyRoutes(r, h.lihimLibrary)
+}
+
+// lihimLibrary stores the sealed set. It has no revisions: the last save wins.
+func (h *Handler) lihimLibrary() library {
+	return library{
+		load: h.loadLihimData,
+		save: h.saveLihimData,
+		log:  func(userID string) history.Log { return history.Log{UserID: userID, Sealer: h.keyring} },
+	}
+}
+
+func (h *Handler) loadLihimData(q querier, userID string) (d snippets.Data, revision int64, updatedAt time.Time, err error) {
+	var sealed []byte
+	err = q.QueryRow("SELECT sealed, updated_at FROM lihim_data WHERE user_id = ?", userID).Scan(&sealed, &updatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return snippets.Normalize(snippets.Data{}), 0, time.Now().UTC(), nil
+	} else if err != nil {
+		return d, 0, updatedAt, err
+	}
+	plain, err := h.keyring.Open(userID, sealed)
+	if err != nil {
+		return d, 0, updatedAt, err
+	}
+	var p sealedPayload
+	if err := json.Unmarshal(plain, &p); err != nil {
+		return d, 0, updatedAt, err
+	}
+	return snippets.Normalize(snippets.Data{Sections: p.Sections, Favorites: p.Favorites}), 1, updatedAt, nil
+}
+
+func (h *Handler) saveLihimData(tx *sql.Tx, userID string, d snippets.Data, _ int64, now time.Time) error {
+	plain, err := json.Marshal(sealedPayload{Sections: d.Sections, Favorites: d.Favorites})
+	if err != nil {
+		return err
+	}
+	sealed, err := h.keyring.Seal(userID, plain)
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(`
+	INSERT INTO lihim_data (user_id, sealed, updated_at) VALUES (?, ?, ?)
+	ON CONFLICT(user_id) DO UPDATE SET sealed = excluded.sealed, updated_at = excluded.updated_at;
+	`, userID, sealed, now)
+	return err
 }
 
 // GetLihimData decrypts and returns the admin's lihim sections and favorites.
 func (h *Handler) GetLihimData(w http.ResponseWriter, r *http.Request) {
 	user, _ := auth.GetUserFromContext(r.Context())
-
-	var sealed []byte
-	var updatedAt time.Time
-	err := h.db.QueryRow("SELECT sealed, updated_at FROM lihim_data WHERE user_id = ?", user.ID).Scan(&sealed, &updatedAt)
-	if errors.Is(err, sql.ErrNoRows) {
-		respondJSON(w, http.StatusOK, models.UserDataPayload{
-			Sections:  []models.CopySection{},
-			Favorites: []models.FavoriteButton{},
-			UpdatedAt: time.Now().UTC(),
-		})
-		return
-	} else if err != nil {
+	d, _, updatedAt, err := h.loadLihimData(h.db, user.ID)
+	if err != nil {
+		log.Printf("lihim: failed to load data for user %s: %v", user.ID, err)
 		respondError(w, http.StatusInternalServerError, "Failed to retrieve data")
 		return
 	}
-
-	plain, err := h.keyring.Open(user.ID, sealed)
-	if err != nil {
-		log.Printf("lihim: failed to decrypt data for user %s: %v", user.ID, err)
-		respondError(w, http.StatusInternalServerError, "Failed to decrypt data")
-		return
-	}
-	var p sealedPayload
-	if err := json.Unmarshal(plain, &p); err != nil {
-		respondError(w, http.StatusInternalServerError, "Failed to decode data")
-		return
-	}
-	d := snippets.Normalize(snippets.Data{Sections: p.Sections, Favorites: p.Favorites})
-	respondJSON(w, http.StatusOK, models.UserDataPayload{
-		Sections:  d.Sections,
-		Favorites: d.Favorites,
-		UpdatedAt: updatedAt,
-	})
+	respondJSON(w, http.StatusOK, dataPayload(d, 0, updatedAt))
 }
 
 // PutLihimData encrypts and stores the admin's lihim sections and favorites.
@@ -111,32 +131,34 @@ func (h *Handler) PutLihimData(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusBadRequest, "Invalid request payload")
 		return
 	}
-	d := snippets.Normalize(snippets.Data{Sections: req.Sections, Favorites: req.Favorites})
-	p := sealedPayload{Sections: d.Sections, Favorites: d.Favorites}
 
-	plain, err := json.Marshal(p)
+	updatedAt, err := h.replaceLihimData(user.ID, snippets.Data{Sections: req.Sections, Favorites: req.Favorites})
 	if err != nil {
-		respondError(w, http.StatusInternalServerError, "Failed to encode data")
-		return
-	}
-	sealed, err := h.keyring.Seal(user.ID, plain)
-	if err != nil {
-		respondError(w, http.StatusInternalServerError, "Failed to encrypt data")
-		return
-	}
-
-	now := time.Now().UTC()
-	_, err = h.db.Exec(`
-	INSERT INTO lihim_data (user_id, sealed, updated_at) VALUES (?, ?, ?)
-	ON CONFLICT(user_id) DO UPDATE SET sealed = excluded.sealed, updated_at = excluded.updated_at;
-	`, user.ID, sealed, now)
-	if err != nil {
+		log.Printf("lihim: failed to save data for user %s: %v", user.ID, err)
 		respondError(w, http.StatusInternalServerError, "Failed to save data")
 		return
 	}
-
 	respondJSON(w, http.StatusOK, map[string]interface{}{
 		"success":   true,
-		"updatedAt": now.Format(time.RFC3339),
+		"updatedAt": updatedAt.Format(time.RFC3339),
 	})
+}
+
+func (h *Handler) replaceLihimData(userID string, d snippets.Data) (time.Time, error) {
+	tx, err := h.db.Begin()
+	if err != nil {
+		return time.Time{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	current, revision, updatedAt, err := h.loadLihimData(tx, userID)
+	if err != nil {
+		return updatedAt, err
+	}
+	// Older clients send no IDs. Match by content, or everything would look deleted.
+	d = snippets.Adopt(d, current)
+	_, updatedAt, err = h.lihimLibrary().commit(tx, userID, current, d, revision, updatedAt, h.now().UTC())
+	if err != nil {
+		return updatedAt, err
+	}
+	return updatedAt, tx.Commit()
 }

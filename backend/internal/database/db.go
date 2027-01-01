@@ -18,7 +18,7 @@ func InitDB(dbPath string) (*sql.DB, error) {
 		return nil, fmt.Errorf("failed to create database directory %s: %w", dir, err)
 	}
 
-	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)", dbPath)
+	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)&_pragma=foreign_keys(1)&_pragma=secure_delete(1)", dbPath)
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open sqlite database: %w", err)
@@ -66,6 +66,20 @@ func runMigrations(db *sql.DB) error {
 		updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 	);
+
+	-- Trash and earlier versions. Times are Unix milliseconds. The payload of
+	-- private (lihim) rows is sealed.
+	CREATE TABLE IF NOT EXISTS history (
+		id TEXT PRIMARY KEY,
+		user_id TEXT NOT NULL,
+		private INTEGER NOT NULL DEFAULT 0,
+		payload BLOB NOT NULL,
+		created_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL,
+		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+	);
+	CREATE INDEX IF NOT EXISTS idx_history_user ON history(user_id, private, created_at);
+	CREATE INDEX IF NOT EXISTS idx_history_expiry ON history(expires_at);
 	`
 
 	_, err := db.Exec(schema)

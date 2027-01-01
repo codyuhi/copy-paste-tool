@@ -39,6 +39,7 @@ import online.codyuhi.copypastetool.ui.components.AddEditSnippetDialog
 import online.codyuhi.copypastetool.ui.components.DeleteConfirmationDialog
 import online.codyuhi.copypastetool.ui.components.Lucide
 import online.codyuhi.copypastetool.ui.components.SnippetCard
+import online.codyuhi.copypastetool.ui.components.deleteMessage
 import online.codyuhi.copypastetool.ui.theme.Cedar
 
 @Composable
@@ -49,6 +50,7 @@ fun FavoritesScreen(
     onToggleFavorite: (buttonId: Long, isFavorite: Boolean) -> Unit,
     onUpdateSnippet: (buttonId: Long, name: String, value: String, isFavorite: Boolean) -> Unit,
     onDeleteSnippet: (buttonId: Long) -> Unit,
+    onShowHistory: ((ButtonEntity) -> Unit)?,
     onClearToast: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -156,7 +158,8 @@ fun FavoritesScreen(
                             onCopy = onCopy,
                             onToggleFavorite = { fav -> onToggleFavorite(btn.id, fav) },
                             onEdit = { snippetToEdit = btn },
-                            onDelete = { snippetToDelete = btn }
+                            onDelete = { snippetToDelete = btn },
+                            onHistory = onShowHistory?.let { show -> { show(btn) } }
                         )
                     }
                 }
@@ -184,7 +187,7 @@ fun FavoritesScreen(
     snippetToDelete?.let { btn ->
         DeleteConfirmationDialog(
             title = "Delete Snippet",
-            message = "Are you sure you want to delete \"${btn.buttonName}\"?",
+            message = deleteMessage("\"${btn.buttonName}\""),
             onConfirm = {
                 onDeleteSnippet(btn.id)
                 snippetToDelete = null

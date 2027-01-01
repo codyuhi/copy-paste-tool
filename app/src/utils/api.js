@@ -190,3 +190,22 @@ export const apiSaveLihimData = async (sections, favorites) => {
   }
   return await res.json();
 };
+
+// Trash and earlier versions. Items expire on the server, so there is no local copy.
+const historyRequest = async (lihim, method, path) => {
+  const res = await fetch(`${API_BASE}${lihim ? '/lihim' : ''}${path}`, {
+    method,
+    headers: authHeaders(),
+    cache: 'no-store'
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || 'The server could not be reached.');
+  return body;
+};
+
+export const apiFetchTrash = async (lihim) => (await historyRequest(lihim, 'GET', '/trash')).items;
+export const apiFetchVersions = async (lihim, snippetId) =>
+  (await historyRequest(lihim, 'GET', `/snippets/${encodeURIComponent(snippetId)}/versions`)).items;
+export const apiRestoreItem = (lihim, id) => historyRequest(lihim, 'POST', `/history/${id}/restore`);
+export const apiDeleteItem = (lihim, id) => historyRequest(lihim, 'DELETE', `/history/${id}`);
+export const apiEmptyTrash = (lihim) => historyRequest(lihim, 'DELETE', '/trash');

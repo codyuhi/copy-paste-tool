@@ -17,12 +17,15 @@ import online.codyuhi.copypastetool.data.api.SablierInterceptor
 import online.codyuhi.copypastetool.data.db.ButtonEntity
 import online.codyuhi.copypastetool.data.db.CopyPasteDao
 import online.codyuhi.copypastetool.data.db.SectionEntity
+import online.codyuhi.copypastetool.data.model.HistoryItem
 import online.codyuhi.copypastetool.data.model.LoginRequest
 import online.codyuhi.copypastetool.data.model.RegisterRequest
 import online.codyuhi.copypastetool.data.sync.ApiSyncRemote
 import online.codyuhi.copypastetool.data.sync.SyncEngine
 import online.codyuhi.copypastetool.data.sync.SyncHttpException
 import online.codyuhi.copypastetool.data.sync.SyncStore
+import retrofit2.Response
+import java.io.IOException
 
 data class SectionWithButtons(
     val section: SectionEntity,
@@ -55,6 +58,7 @@ class CopyPasteRepository(
     private val _isLihim = MutableStateFlow(false)
     val isLihim: StateFlow<Boolean> = _isLihim.asStateFlow()
     private val lihimPushLock = Mutex()
+    @Volatile private var lihimUnsaved = false
     private val syncLock = Mutex()
 
     private val roomSectionsWithButtons: Flow<List<SectionWithButtons>> =
@@ -89,6 +93,7 @@ class CopyPasteRepository(
             val res = api.getLihimData("Bearer $token")
             val body = res.body()
             if (res.isSuccessful && body != null) {
+                lihimUnsaved = false
                 lihimStore.load(body)
                 _isLihim.value = true
                 _syncStatus.value = SyncStatus.Idle
@@ -104,26 +109,83 @@ class CopyPasteRepository(
     fun closeLihim() {
         if (!_isLihim.value) return
         _isLihim.value = false
+        lihimUnsaved = false
         lihimStore.clear()
         _syncStatus.value = SyncStatus.Idle
     }
 
     private fun pushLihim() {
-        scope.launch {
-            lihimPushLock.withLock {
-                if (!_isLihim.value) return@withLock
-                val token = settingsRepository.authToken.firstOrNull()
-                if (token.isNullOrBlank()) return@withLock
-                _syncStatus.value = SyncStatus.Syncing
-                _syncStatus.value = try {
-                    val res = api.putLihimData("Bearer $token", lihimStore.toPayload())
-                    if (res.isSuccessful) SyncStatus.Success("Saved") else SyncStatus.Error("Save failed: HTTP ${res.code()}")
-                } catch (e: Exception) {
-                    SyncStatus.Error(e.message ?: "Failed to connect to homelab")
-                }
-            }
+        lihimUnsaved = true
+        scope.launch { lihimPushLock.withLock { saveLihim() } }
+    }
+
+    /** Callers hold [lihimPushLock]. */
+    private suspend fun saveLihim() {
+        if (!_isLihim.value) return
+        val token = settingsRepository.authToken.firstOrNull()
+        if (token.isNullOrBlank()) return
+        _syncStatus.value = SyncStatus.Syncing
+        lihimUnsaved = false
+        _syncStatus.value = try {
+            val res = api.putLihimData("Bearer $token", lihimStore.toPayload())
+            if (res.isSuccessful) SyncStatus.Success("Saved") else SyncStatus.Error("Save failed: HTTP ${res.code()}")
+        } catch (e: Exception) {
+            SyncStatus.Error(e.message ?: "Failed to connect to homelab")
+        }
+        if (_syncStatus.value is SyncStatus.Error) lihimUnsaved = true
+    }
+
+    // Trash and earlier versions exist only on the server, which also expires them.
+    // Unsent edits are sent first, so a snippet deleted a moment ago is listed.
+
+    suspend fun trash(): List<HistoryItem> = history("trash")
+
+    suspend fun versions(snippetUid: String): List<HistoryItem> = history("snippets/$snippetUid/versions")
+
+    private suspend fun history(path: String): List<HistoryItem> {
+        sendEdits()
+        return api.getHistory(authHeader(), historyUrl(path)).orThrow().items
+    }
+
+    /** Puts [item] back on the server and then shows the result here. */
+    suspend fun restore(item: HistoryItem) {
+        val lihim = _isLihim.value
+        sendEdits()
+        api.restoreHistory(authHeader(), historyUrl("history/${item.id}/restore", lihim)).orThrow()
+        if (!lihim) {
+            syncWithServer(quiet = true).getOrThrow()
+            return
+        }
+        lihimPushLock.withLock {
+            val data = api.getLihimData(authHeader()).orThrow()
+            if (_isLihim.value && !lihimUnsaved) lihimStore.load(data)
         }
     }
+
+    suspend fun deleteForever(item: HistoryItem) {
+        api.deleteHistory(authHeader(), historyUrl("history/${item.id}")).orThrow()
+    }
+
+    suspend fun emptyTrash() {
+        api.deleteHistory(authHeader(), historyUrl("trash")).orThrow()
+    }
+
+    private suspend fun sendEdits() {
+        if (_isLihim.value) {
+            lihimPushLock.withLock {
+                if (lihimUnsaved) saveLihim()
+                if (lihimUnsaved) throw IOException("Unsaved edits could not be sent")
+            }
+        } else {
+            syncWithServer(pull = false, quiet = true).getOrThrow()
+        }
+    }
+
+    private suspend fun authHeader() = "Bearer ${settingsRepository.authToken.firstOrNull().orEmpty()}"
+
+    private fun historyUrl(path: String, lihim: Boolean = _isLihim.value) = if (lihim) "api/lihim/$path" else "api/$path"
+
+    private fun <T> Response<T>.orThrow(): T = body()?.takeIf { isSuccessful } ?: throw SyncHttpException(code())
 
     suspend fun addSection(name: String): Long {
         if (_isLihim.value) return lihimStore.addSection(name).also { pushLihim() }

@@ -37,7 +37,7 @@ const ContextMenu = ({ x, y, visible, type, data, onClose, onAction }) => {
   const windowWidth = typeof window !== 'undefined' ? window.innerWidth : 1024;
   const windowHeight = typeof window !== 'undefined' ? window.innerHeight : 768;
   const adjustedX = Math.min(Math.max(12, x), windowWidth - 190);
-  const adjustedY = Math.min(Math.max(12, y), windowHeight - 160);
+  const adjustedY = Math.min(Math.max(12, y), windowHeight - 200);
 
   return (
     <>
@@ -91,6 +91,22 @@ const ContextMenu = ({ x, y, visible, type, data, onClose, onAction }) => {
                 <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
               </svg>
               Edit
+            </button>
+
+            <button 
+              type="button"
+              className="context-item"
+              onClick={() => {
+                onAction('history', data);
+                onClose();
+              }}
+            >
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                <path d="M3 3v5h5"></path>
+                <path d="M12 7v5l4 2"></path>
+              </svg>
+              History
             </button>
             
             <hr style={{ borderColor: 'var(--border-color)', borderStyle: 'solid', borderWidth: '0.5px 0 0 0', margin: '4px 0' }} />

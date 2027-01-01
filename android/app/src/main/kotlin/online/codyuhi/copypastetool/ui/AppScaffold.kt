@@ -27,6 +27,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,9 +44,12 @@ import online.codyuhi.copypastetool.domain.LihimTapCounter
 import online.codyuhi.copypastetool.ui.components.AddEditSnippetDialog
 import online.codyuhi.copypastetool.ui.components.CedarThemeToggle
 import online.codyuhi.copypastetool.ui.components.LocalNetworkBanner
+import online.codyuhi.copypastetool.ui.components.LocalHasTrash
 import online.codyuhi.copypastetool.ui.components.Lucide
 import online.codyuhi.copypastetool.ui.favorites.FavoritesScreen
 import online.codyuhi.copypastetool.ui.favorites.FavoritesViewModel
+import online.codyuhi.copypastetool.ui.history.HistoryScreen
+import online.codyuhi.copypastetool.ui.history.HistoryViewModel
 import online.codyuhi.copypastetool.ui.navigation.NavDestination
 import online.codyuhi.copypastetool.ui.sections.SectionsScreen
 import online.codyuhi.copypastetool.ui.sections.SectionsViewModel
@@ -63,6 +67,7 @@ fun AppScaffold(
     favoritesViewModel: FavoritesViewModel,
     sectionsViewModel: SectionsViewModel,
     settingsViewModel: SettingsViewModel,
+    historyViewModel: HistoryViewModel,
     currentThemeMode: ThemeMode,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
@@ -104,6 +109,7 @@ fun AppScaffold(
     LaunchedEffect(sharedTextIntent) {
         if (!sharedTextIntent.isNullOrBlank()) {
             incomingShareText = sharedTextIntent
+            historyViewModel.close()
             currentDestination = NavDestination.Snippets
         }
     }
@@ -129,6 +135,8 @@ fun AppScaffold(
     val favoritesUiState by favoritesViewModel.uiState.collectAsState()
     val sectionsUiState by sectionsViewModel.uiState.collectAsState()
     val settingsUiState by settingsViewModel.uiState.collectAsState()
+    val historyUiState by historyViewModel.uiState.collectAsState()
+    val hasAccount = !settingsUiState.authToken.isNullOrBlank()
 
     NavigationSuiteScaffold(
         layoutType = navSuiteType,
@@ -143,7 +151,10 @@ fun AppScaffold(
                 val selected = currentDestination == dest
                 item(
                     selected = selected,
-                    onClick = { currentDestination = dest },
+                    onClick = {
+                        historyViewModel.close()
+                        currentDestination = dest
+                    },
                     icon = {
                         Icon(
                             imageVector = dest.icon,
@@ -261,56 +272,72 @@ fun AppScaffold(
                     )
                 }
 
-                when (currentDestination) {
-                    NavDestination.Snippets -> {
-                        SnippetsScreen(
-                            state = snippetsUiState,
-                            onSearchChange = snippetsViewModel::onSearchQueryChange,
-                            onSectionFilterChange = snippetsViewModel::onSectionFilterChange,
-                            onCopy = snippetsViewModel::onSnippetCopied,
-                            onToggleFavorite = snippetsViewModel::toggleFavorite,
-                            onAddSnippet = snippetsViewModel::addSnippet,
-                            onUpdateSnippet = snippetsViewModel::updateSnippet,
-                            onDeleteSnippet = snippetsViewModel::deleteSnippet,
-                            onAddSection = snippetsViewModel::addSection,
-                            onDeleteSection = snippetsViewModel::deleteSection,
-                            onClearToast = snippetsViewModel::clearToast,
+                CompositionLocalProvider(LocalHasTrash provides hasAccount) {
+                    if (historyUiState != null) {
+                        HistoryScreen(
+                            state = historyUiState!!,
+                            onBack = historyViewModel::close,
+                            onRetry = historyViewModel::reload,
+                            onRestore = historyViewModel::restore,
+                            onDelete = historyViewModel::deleteForever,
+                            onEmpty = historyViewModel::emptyTrash,
+                            onClearMessage = historyViewModel::clearMessage,
                             modifier = Modifier.fillMaxSize()
                         )
-                    }
-                    NavDestination.Favorites -> {
-                        FavoritesScreen(
-                            state = favoritesUiState,
-                            onSearchChange = favoritesViewModel::onSearchQueryChange,
-                            onCopy = favoritesViewModel::onSnippetCopied,
-                            onToggleFavorite = favoritesViewModel::toggleFavorite,
-                            onUpdateSnippet = favoritesViewModel::updateSnippet,
-                            onDeleteSnippet = favoritesViewModel::deleteSnippet,
-                            onClearToast = favoritesViewModel::clearToast,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                    NavDestination.Sections -> {
-                        SectionsScreen(
-                            state = sectionsUiState,
-                            onAddSection = sectionsViewModel::addSection,
-                            onRenameSection = sectionsViewModel::renameSection,
-                            onDeleteSection = sectionsViewModel::deleteSection,
-                            onClearToast = sectionsViewModel::clearToast,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                    NavDestination.Settings -> {
-                        SettingsScreen(
-                            state = settingsUiState,
-                            onSetThemeMode = settingsViewModel::setThemeMode,
-                            onLogin = settingsViewModel::login,
-                            onRegister = settingsViewModel::register,
-                            onLogout = settingsViewModel::logout,
-                            onSyncNow = settingsViewModel::syncNow,
-                            onClearMessages = settingsViewModel::clearMessages,
-                            modifier = Modifier.fillMaxSize()
-                        )
+                    } else when (currentDestination) {
+                        NavDestination.Snippets -> {
+                            SnippetsScreen(
+                                state = snippetsUiState,
+                                onSearchChange = snippetsViewModel::onSearchQueryChange,
+                                onSectionFilterChange = snippetsViewModel::onSectionFilterChange,
+                                onCopy = snippetsViewModel::onSnippetCopied,
+                                onToggleFavorite = snippetsViewModel::toggleFavorite,
+                                onAddSnippet = snippetsViewModel::addSnippet,
+                                onUpdateSnippet = snippetsViewModel::updateSnippet,
+                                onDeleteSnippet = snippetsViewModel::deleteSnippet,
+                                onShowHistory = if (hasAccount) historyViewModel::openVersions else null,
+                                onAddSection = snippetsViewModel::addSection,
+                                onDeleteSection = snippetsViewModel::deleteSection,
+                                onClearToast = snippetsViewModel::clearToast,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        NavDestination.Favorites -> {
+                            FavoritesScreen(
+                                state = favoritesUiState,
+                                onSearchChange = favoritesViewModel::onSearchQueryChange,
+                                onCopy = favoritesViewModel::onSnippetCopied,
+                                onToggleFavorite = favoritesViewModel::toggleFavorite,
+                                onUpdateSnippet = favoritesViewModel::updateSnippet,
+                                onDeleteSnippet = favoritesViewModel::deleteSnippet,
+                                onShowHistory = if (hasAccount) historyViewModel::openVersions else null,
+                                onClearToast = favoritesViewModel::clearToast,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        NavDestination.Sections -> {
+                            SectionsScreen(
+                                state = sectionsUiState,
+                                onAddSection = sectionsViewModel::addSection,
+                                onRenameSection = sectionsViewModel::renameSection,
+                                onDeleteSection = sectionsViewModel::deleteSection,
+                                onClearToast = sectionsViewModel::clearToast,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                        NavDestination.Settings -> {
+                            SettingsScreen(
+                                state = settingsUiState,
+                                onSetThemeMode = settingsViewModel::setThemeMode,
+                                onLogin = settingsViewModel::login,
+                                onRegister = settingsViewModel::register,
+                                onLogout = settingsViewModel::logout,
+                                onSyncNow = settingsViewModel::syncNow,
+                                onOpenTrash = historyViewModel::openTrash,
+                                onClearMessages = settingsViewModel::clearMessages,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
                     }
                 }
 

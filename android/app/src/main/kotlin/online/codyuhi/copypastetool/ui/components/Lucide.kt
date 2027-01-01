@@ -71,6 +71,23 @@ object Lucide {
         )
     }
 
+    val History: ImageVector by lazy {
+        lucide(
+            "history",
+            "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8",
+            "M3 3v5h5",
+            "M12 7v5l4 2",
+        )
+    }
+
+    val ArrowLeft: ImageVector by lazy {
+        lucide(
+            "arrow-left",
+            "m12 19-7-7 7-7",
+            "M19 12H5",
+        )
+    }
+
     val Edit3: ImageVector by lazy {
         lucide(
             "edit-3",

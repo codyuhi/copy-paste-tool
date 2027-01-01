@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -268,12 +269,24 @@ fun AddEditSectionDialog(
     )
 }
 
+/** Whether deleted items go to the trash, which needs an account. */
+val LocalHasTrash = staticCompositionLocalOf { false }
+
+@Composable
+fun deleteMessage(what: String): String =
+    if (LocalHasTrash.current) {
+        "Move $what to Trash? You can restore it for 7 days."
+    } else {
+        "Are you sure you want to delete $what? This cannot be undone."
+    }
+
 @Composable
 fun DeleteConfirmationDialog(
     title: String,
     message: String,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    confirmText: String = "Delete",
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -293,7 +306,7 @@ fun DeleteConfirmationDialog(
         },
         confirmButton = {
             CedarDangerButton(
-                text = "Delete",
+                text = confirmText,
                 onClick = onConfirm
             )
         },

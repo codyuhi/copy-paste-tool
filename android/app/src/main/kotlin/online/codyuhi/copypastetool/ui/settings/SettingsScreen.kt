@@ -63,6 +63,7 @@ fun SettingsScreen(
     onRegister: (user: String, pass: String) -> Unit,
     onLogout: () -> Unit,
     onSyncNow: () -> Unit,
+    onOpenTrash: () -> Unit,
     onClearMessages: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -270,6 +271,32 @@ fun SettingsScreen(
                             } else {
                                 onRegister(usernameInput.trim(), passwordInput)
                             }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            if (!state.authToken.isNullOrBlank()) {
+                CedarCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Trash",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Cedar.colors.ink,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Deleted snippets and sections can be restored for 7 days.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Cedar.colors.ink3
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    CedarOutlinedButton(
+                        text = "Open Trash",
+                        onClick = onOpenTrash,
+                        leadingIcon = {
+                            Icon(imageVector = Lucide.Trash2, contentDescription = null, tint = Cedar.colors.ink2, modifier = Modifier.size(16.dp))
                         },
                         modifier = Modifier.fillMaxWidth()
                     )

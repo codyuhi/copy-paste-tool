@@ -42,6 +42,7 @@ import online.codyuhi.copypastetool.ui.components.CedarButton
 import online.codyuhi.copypastetool.ui.components.CedarCard
 import online.codyuhi.copypastetool.ui.components.DeleteConfirmationDialog
 import online.codyuhi.copypastetool.ui.components.Lucide
+import online.codyuhi.copypastetool.ui.components.deleteMessage
 import online.codyuhi.copypastetool.ui.theme.Cedar
 
 @Composable
@@ -237,7 +238,7 @@ fun SectionsScreen(
     sectionToDelete?.let { sec ->
         DeleteConfirmationDialog(
             title = "Delete Section",
-            message = "Are you sure you want to delete section \"${sec.name}\" and all of its snippets?",
+            message = deleteMessage("section \"${sec.name}\" and all of its snippets"),
             onConfirm = {
                 onDeleteSection(sec.id)
                 sectionToDelete = null

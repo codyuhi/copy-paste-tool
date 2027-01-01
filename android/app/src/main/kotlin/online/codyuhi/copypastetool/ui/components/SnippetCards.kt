@@ -57,6 +57,7 @@ fun SnippetCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    onHistory: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -204,6 +205,18 @@ fun SnippetCard(
                         onEdit()
                     }
                 )
+                if (onHistory != null) {
+                    DropdownMenuItem(
+                        text = { Text("History", style = MaterialTheme.typography.bodyMedium) },
+                        leadingIcon = {
+                            Icon(imageVector = Lucide.History, contentDescription = null, tint = Cedar.colors.ink2)
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onHistory()
+                        }
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text("Delete Snippet", style = MaterialTheme.typography.bodyMedium, color = Cedar.colors.rust) },
                     leadingIcon = {

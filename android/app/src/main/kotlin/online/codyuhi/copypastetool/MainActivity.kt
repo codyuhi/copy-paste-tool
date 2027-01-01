@@ -32,6 +32,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.launch
 import online.codyuhi.copypastetool.ui.AppScaffold
 import online.codyuhi.copypastetool.ui.favorites.FavoritesViewModel
+import online.codyuhi.copypastetool.ui.history.HistoryViewModel
 import online.codyuhi.copypastetool.ui.sections.SectionsViewModel
 import online.codyuhi.copypastetool.ui.settings.SettingsViewModel
 import online.codyuhi.copypastetool.ui.snippets.SnippetsViewModel
@@ -98,6 +99,10 @@ class MainActivity : ComponentActivity() {
                 factory = viewModelFactory { initializer { SettingsViewModel(container.settingsRepository, container.copyPasteRepository) } }
             )
 
+            val historyVm: HistoryViewModel = viewModel(
+                factory = viewModelFactory { initializer { HistoryViewModel(container.copyPasteRepository) } }
+            )
+
             val repo = container.copyPasteRepository
             val isLihim by repo.isLihim.collectAsStateWithLifecycle()
             val lihimScope = rememberCoroutineScope()
@@ -109,6 +114,7 @@ class MainActivity : ComponentActivity() {
                     favoritesViewModel = favoritesVm,
                     sectionsViewModel = sectionsVm,
                     settingsViewModel = settingsVm,
+                    historyViewModel = historyVm,
                     currentThemeMode = themeMode,
                     isDarkTheme = dark,
                     onToggleTheme = {

@@ -63,6 +63,7 @@ import online.codyuhi.copypastetool.ui.components.DeleteConfirmationDialog
 import online.codyuhi.copypastetool.ui.components.Lucide
 import online.codyuhi.copypastetool.ui.components.SablierWakingBanner
 import online.codyuhi.copypastetool.ui.components.SnippetCard
+import online.codyuhi.copypastetool.ui.components.deleteMessage
 import online.codyuhi.copypastetool.ui.theme.Cedar
 import online.codyuhi.copypastetool.ui.theme.MonoSmall
 
@@ -77,6 +78,7 @@ fun SnippetsScreen(
     onAddSnippet: (name: String, value: String, sectionId: Long, isFavorite: Boolean) -> Unit,
     onUpdateSnippet: (buttonId: Long, name: String, value: String, isFavorite: Boolean) -> Unit,
     onDeleteSnippet: (buttonId: Long) -> Unit,
+    onShowHistory: ((ButtonEntity) -> Unit)?,
     onAddSection: (name: String) -> Unit,
     onDeleteSection: (sectionId: Long) -> Unit,
     onClearToast: () -> Unit,
@@ -321,7 +323,8 @@ fun SnippetsScreen(
                                 onCopy = onCopy,
                                 onToggleFavorite = { fav -> onToggleFavorite(btn.id, fav) },
                                 onEdit = { snippetToEdit = btn },
-                                onDelete = { snippetToDelete = btn }
+                                onDelete = { snippetToDelete = btn },
+                                onHistory = onShowHistory?.let { show -> { show(btn) } }
                             )
                         }
                     }
@@ -362,7 +365,7 @@ fun SnippetsScreen(
     snippetToDelete?.let { btn ->
         DeleteConfirmationDialog(
             title = "Delete Snippet",
-            message = "Are you sure you want to delete \"${btn.buttonName}\"? This cannot be undone.",
+            message = deleteMessage("\"${btn.buttonName}\""),
             onConfirm = {
                 onDeleteSnippet(btn.id)
                 snippetToDelete = null
@@ -386,7 +389,7 @@ fun SnippetsScreen(
     sectionToDelete?.let { sec ->
         DeleteConfirmationDialog(
             title = "Delete Section",
-            message = "Are you sure you want to delete section \"${sec.name}\" and all of its snippets?",
+            message = deleteMessage("section \"${sec.name}\" and all of its snippets"),
             onConfirm = {
                 onDeleteSection(sec.id)
                 sectionToDelete = null
