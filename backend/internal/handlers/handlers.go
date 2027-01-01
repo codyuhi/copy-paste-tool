@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"regexp"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	"github.com/codyuhi/copy-paste-tool/backend/internal/auth"
 	"github.com/codyuhi/copy-paste-tool/backend/internal/lihim"
 	"github.com/codyuhi/copy-paste-tool/backend/internal/models"
+	"github.com/codyuhi/copy-paste-tool/backend/internal/snippets"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 )
@@ -119,22 +121,13 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	userID := uuid.New().String()
 	now := time.Now().UTC()
 
-	initialSections := req.InitialSections
-	if initialSections == nil {
-		initialSections = []models.CopySection{}
-	}
-	initialFavorites := req.InitialFavorites
-	if initialFavorites == nil {
-		initialFavorites = []models.FavoriteButton{}
-	}
-
-	sectionsJSON, err := json.Marshal(initialSections)
+	sectionsJSON, favoritesJSON, err := snippets.Encode(snippets.Normalize(snippets.Data{
+		Sections:  req.InitialSections,
+		Favorites: req.InitialFavorites,
+	}))
 	if err != nil {
-		sectionsJSON = []byte("[]")
-	}
-	favoritesJSON, err := json.Marshal(initialFavorites)
-	if err != nil {
-		favoritesJSON = []byte("[]")
+		respondError(w, http.StatusInternalServerError, "Failed to encode user data")
+		return
 	}
 
 	tx, err := h.db.Begin()
@@ -155,7 +148,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 
 	_, err = tx.Exec(
 		"INSERT INTO user_data (user_id, sections_json, favorites_json, updated_at) VALUES (?, ?, ?, ?)",
-		userID, string(sectionsJSON), string(favoritesJSON), now,
+		userID, sectionsJSON, favoritesJSON, now,
 	)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "Failed to initialize user data")
@@ -261,6 +254,34 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// querier is satisfied by both *sql.DB and *sql.Tx.
+type querier interface {
+	QueryRow(query string, args ...any) *sql.Row
+}
+
+// loadUserData returns a user's stored snippets. Unreadable data is an error, not
+// an empty library: clients would sync an empty library and delete their copy.
+func loadUserData(q querier, userID string) (d snippets.Data, revision int64, updatedAt time.Time, err error) {
+	var sectionsRaw, favoritesRaw string
+	err = q.QueryRow(
+		"SELECT sections_json, favorites_json, revision, updated_at FROM user_data WHERE user_id = ?",
+		userID,
+	).Scan(&sectionsRaw, &favoritesRaw, &revision, &updatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return snippets.Normalize(snippets.Data{}), 0, time.Now().UTC(), nil
+	} else if err != nil {
+		return d, 0, updatedAt, err
+	}
+	if d, err = snippets.Decode(sectionsRaw, favoritesRaw); err != nil {
+		return d, 0, updatedAt, err
+	}
+	return snippets.Normalize(d), revision, updatedAt, nil
+}
+
+func dataPayload(d snippets.Data, revision int64, updatedAt time.Time) models.UserDataPayload {
+	return models.UserDataPayload{Sections: d.Sections, Favorites: d.Favorites, Revision: revision, UpdatedAt: updatedAt}
+}
+
 // GetData fetches copy-paste data for the authenticated user
 func (h *Handler) GetData(w http.ResponseWriter, r *http.Request) {
 	user, err := auth.GetUserFromContext(r.Context())
@@ -269,43 +290,17 @@ func (h *Handler) GetData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var sectionsRaw, favoritesRaw string
-	var updatedAt time.Time
-	err = h.db.QueryRow(
-		"SELECT sections_json, favorites_json, updated_at FROM user_data WHERE user_id = ?",
-		user.ID,
-	).Scan(&sectionsRaw, &favoritesRaw, &updatedAt)
-
-	if errors.Is(err, sql.ErrNoRows) {
-		respondJSON(w, http.StatusOK, models.UserDataPayload{
-			Sections:  []models.CopySection{},
-			Favorites: []models.FavoriteButton{},
-			UpdatedAt: time.Now().UTC(),
-		})
-		return
-	} else if err != nil {
+	data, revision, updatedAt, err := loadUserData(h.db, user.ID)
+	if err != nil {
+		log.Printf("data: failed to load user %s: %v", user.ID, err)
 		respondError(w, http.StatusInternalServerError, "Failed to retrieve user data")
 		return
 	}
-
-	var sections []models.CopySection
-	if err := json.Unmarshal([]byte(sectionsRaw), &sections); err != nil {
-		sections = []models.CopySection{}
-	}
-
-	var favorites []models.FavoriteButton
-	if err := json.Unmarshal([]byte(favoritesRaw), &favorites); err != nil {
-		favorites = []models.FavoriteButton{}
-	}
-
-	respondJSON(w, http.StatusOK, models.UserDataPayload{
-		Sections:  sections,
-		Favorites: favorites,
-		UpdatedAt: updatedAt,
-	})
+	respondJSON(w, http.StatusOK, dataPayload(data, revision, updatedAt))
 }
 
-// PutData saves copy-paste data for the authenticated user
+// PutData saves a client's copy and returns the resulting data. When another
+// device saved since the client last synced, both sets of changes are merged.
 func (h *Handler) PutData(w http.ResponseWriter, r *http.Request) {
 	user, err := auth.GetUserFromContext(r.Context())
 	if err != nil {
@@ -313,51 +308,86 @@ func (h *Handler) PutData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var req models.UserDataPayload
+	var req models.PutDataRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		respondError(w, http.StatusBadRequest, "Invalid request payload")
 		return
 	}
 
-	if req.Sections == nil {
-		req.Sections = []models.CopySection{}
-	}
-	if req.Favorites == nil {
-		req.Favorites = []models.FavoriteButton{}
-	}
-
-	sectionsJSON, err := json.Marshal(req.Sections)
-	if err != nil {
-		respondError(w, http.StatusInternalServerError, "Failed to encode sections")
-		return
-	}
-
-	favoritesJSON, err := json.Marshal(req.Favorites)
-	if err != nil {
-		respondError(w, http.StatusInternalServerError, "Failed to encode favorites")
-		return
-	}
-
-	now := time.Now().UTC()
-	query := `
-	INSERT INTO user_data (user_id, sections_json, favorites_json, updated_at)
-	VALUES (?, ?, ?, ?)
-	ON CONFLICT(user_id) DO UPDATE SET
-		sections_json = excluded.sections_json,
-		favorites_json = excluded.favorites_json,
-		updated_at = excluded.updated_at;
-	`
-
-	_, err = h.db.Exec(query, user.ID, string(sectionsJSON), string(favoritesJSON), now)
+	tx, err := h.db.Begin()
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "Failed to save user data")
 		return
 	}
+	defer func() { _ = tx.Rollback() }()
 
-	respondJSON(w, http.StatusOK, map[string]interface{}{
-		"success":   true,
-		"updatedAt": now.Format(time.RFC3339),
-	})
+	current, revision, updatedAt, err := loadUserData(tx, user.ID)
+	if err != nil {
+		log.Printf("data: failed to load user %s: %v", user.ID, err)
+		respondError(w, http.StatusInternalServerError, "Failed to read current user data")
+		return
+	}
+
+	// Older clients (web before 2.2, Android before 1.2) upload their whole copy without saying what it is based
+	// on, so there is no telling a new edit from a stale one. Never accept those.
+	// The same goes for a stale revision sent without the content to merge from.
+	if req.BaseRevision == nil {
+		respondConflict(w, "This app version is out of date. Update or reload it to sync.", dataPayload(current, revision, updatedAt))
+		return
+	}
+	if req.Base == nil && *req.BaseRevision != 0 && *req.BaseRevision != revision {
+		respondConflict(w, "Newer data exists on the server", dataPayload(current, revision, updatedAt))
+		return
+	}
+
+	ours := snippets.Data{Sections: req.Sections, Favorites: req.Favorites}
+	var merged snippets.Data
+	switch {
+	case *req.BaseRevision == revision && revision != 0:
+		merged = snippets.Normalize(ours)
+	case req.Base != nil:
+		base := snippets.Data{Sections: req.Base.Sections, Favorites: req.Base.Favorites}
+		merged = snippets.Merge(&base, ours, current)
+	default:
+		merged = snippets.Merge(nil, ours, current)
+	}
+
+	sectionsJSON, favoritesJSON, err := snippets.Encode(merged)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "Failed to encode user data")
+		return
+	}
+
+	if revision == 0 || !merged.Equal(current) {
+		revision++
+		updatedAt = time.Now().UTC()
+		_, err = tx.Exec(`
+		INSERT INTO user_data (user_id, sections_json, favorites_json, revision, updated_at)
+		VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT(user_id) DO UPDATE SET
+			sections_json = excluded.sections_json,
+			favorites_json = excluded.favorites_json,
+			revision = excluded.revision,
+			updated_at = excluded.updated_at;
+		`, user.ID, sectionsJSON, favoritesJSON, revision, updatedAt)
+		if err != nil {
+			respondError(w, http.StatusInternalServerError, "Failed to save user data")
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		respondError(w, http.StatusInternalServerError, "Failed to save user data")
+		return
+	}
+
+	respondJSON(w, http.StatusOK, dataPayload(merged, revision, updatedAt))
+}
+
+func respondConflict(w http.ResponseWriter, message string, current models.UserDataPayload) {
+	respondJSON(w, http.StatusConflict, struct {
+		Error string `json:"error"`
+		models.UserDataPayload
+	}{message, current})
 }
 
 func respondJSON(w http.ResponseWriter, status int, data interface{}) {

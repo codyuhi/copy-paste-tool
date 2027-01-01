@@ -6,8 +6,9 @@ import ContextMenu from './components/ContextMenu';
 import Modals from './components/Modals';
 import TemplateModal from './components/TemplateModal';
 import AuthView from './components/AuthView';
-import { loadSections, saveSections, loadFavorites, saveFavorites } from './utils/storage';
-import { getAuthToken, getStoredUser, apiGetMe, apiFetchUserData, apiSaveUserData, apiLogout, apiFetchLihimData, apiSaveLihimData } from './utils/api';
+import { createSync } from './utils/sync';
+import { findSnippet, linkFavorites, newId, withIds } from './utils/snippets';
+import { getAuthToken, getStoredUser, apiGetMe, apiLogout, apiFetchLihimData, apiSaveLihimData } from './utils/api';
 import { extractPlaceholders } from './utils/templates';
 import ThemeToggle from './components/ThemeToggle';
 
@@ -33,7 +34,8 @@ function App() {
   // Modal / Selection States
   const [activeModal, setActiveModal] = useState(null); // 'section-add' | 'button-add' | 'button-edit' | 'settings' | 'import' | 'export' | 'reorder-sections'
   const [activeSectionIdx, setActiveSectionIdx] = useState(null);
-  const [activeButtonCoords, setActiveButtonCoords] = useState(null); // { sectionIdx, buttonIdx }
+  const [activeButtonCoords, setActiveButtonCoords] = useState(null); // { id, sectionIdx, buttonIdx }
+  const addTargetIdRef = useRef(null); // ID of the section the add-button form is for
   
   // Custom Context Menu State
   const [contextMenu, setContextMenu] = useState({
@@ -68,123 +70,98 @@ function App() {
   const viewGenRef = useRef(0);
   const lihimTapsRef = useRef([]);
 
-  // Helper to persist locally and sync to server if authenticated
-  const saveAndSync = useCallback(async (newSections, newFavorites) => {
-    if (lihimRef.current) {
-      setSyncStatus('saving');
-      try {
-        await apiSaveLihimData(newSections, newFavorites);
-        setSyncStatus('saved');
-        if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
-        syncTimeoutRef.current = setTimeout(() => setSyncStatus('idle'), 2500);
-      } catch (err) {
-        console.error('Failed to save:', err);
-        setSyncStatus('error');
-      }
-      return;
-    }
-
-    saveSections(newSections);
-    saveFavorites(newFavorites);
-
-    if (getAuthToken()) {
-      setSyncStatus('saving');
-      try {
-        await apiSaveUserData(newSections, newFavorites);
-        setSyncStatus('saved');
-        if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
-        syncTimeoutRef.current = setTimeout(() => setSyncStatus('idle'), 2500);
-      } catch (err) {
-        console.error('Failed to sync to server:', err);
-        setSyncStatus('error');
-      }
+  const showSyncStatus = useCallback((status) => {
+    if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
+    setSyncStatus(status);
+    if (status === 'saved') {
+      syncTimeoutRef.current = setTimeout(() => setSyncStatus('idle'), 2500);
     }
   }, []);
 
+  // The regular library. It keeps syncing behind the lihim view without showing.
+  const [librarySync] = useState(() => createSync({
+    onChange: (data) => {
+      if (lihimRef.current) return;
+      setSections(data.sections);
+      setFavorites(data.favorites);
+    },
+    onStatus: (status) => {
+      if (!lihimRef.current) showSyncStatus(status);
+    }
+  }));
+
+  // Show an edit, store it locally and send it to the server
+  const commit = async (newSections, newFavorites) => {
+    const linked = linkFavorites(newSections, newFavorites);
+    setSections(newSections);
+    setFavorites(linked);
+
+    try {
+      if (lihimRef.current) {
+        showSyncStatus('saving');
+        await apiSaveLihimData(newSections, linked);
+        showSyncStatus('saved');
+      } else {
+        librarySync.edit({ sections: newSections, favorites: linked });
+        await librarySync.sync();
+      }
+    } catch (err) {
+      console.error('Failed to save:', err);
+      showSyncStatus('error');
+    }
+  };
+
   // Load initial state and verify session
   useEffect(() => {
-    setSections(loadSections());
-    setFavorites(loadFavorites());
+    const local = librarySync.load(getStoredUser());
+    setSections(local.sections);
+    setFavorites(local.favorites);
 
     const initAuthAndSync = async () => {
-      const token = getAuthToken();
-      if (!token) return;
-
-      const gen = viewGenRef.current;
+      if (!getAuthToken()) return;
       try {
         const currentUser = await apiGetMe();
-        if (currentUser) {
-          setUser(currentUser);
-          const data = await apiFetchUserData();
-          if (gen !== viewGenRef.current) return;
-          if (data && (data.sections?.length > 0 || data.favorites?.length > 0)) {
-            setSections(data.sections || []);
-            setFavorites(data.favorites || []);
-            saveSections(data.sections || []);
-            saveFavorites(data.favorites || []);
-          } else {
-            // If account is new/empty, migrate current local snippets to server
-            const localSec = loadSections();
-            const localFav = loadFavorites();
-            if (localSec.length > 0 || localFav.length > 0) {
-              await apiSaveUserData(localSec, localFav);
-            }
-          }
-        } else {
-          setUser(null);
-        }
+        setUser(currentUser || null);
+        if (currentUser) await librarySync.sync();
       } catch (err) {
         console.warn('Initial session sync failed:', err);
       }
     };
 
     initAuthAndSync();
-  }, []);
+  }, [librarySync]);
 
   const sectionsRef = useRef(sections);
   sectionsRef.current = sections;
   const favoritesRef = useRef(favorites);
   favoritesRef.current = favorites;
 
-  // Auto-sync when returning to tab / switching devices
+  // Auto-sync when returning to tab, switching devices or coming back online
   useEffect(() => {
     const handleVisibilitySync = async () => {
       if (!getAuthToken()) return;
       const gen = viewGenRef.current;
       try {
         if (lihimRef.current) {
-          const data = await apiFetchLihimData();
-          if (gen !== viewGenRef.current || !data) return;
-          if (JSON.stringify(sectionsRef.current) !== JSON.stringify(data.sections || [])) {
-            setSections(data.sections || []);
+          const fetched = await apiFetchLihimData();
+          if (gen !== viewGenRef.current || !fetched) return;
+          const data = withIds(fetched);
+          if (JSON.stringify(sectionsRef.current) !== JSON.stringify(data.sections)) {
+            setSections(data.sections);
           }
-          if (JSON.stringify(favoritesRef.current) !== JSON.stringify(data.favorites || [])) {
-            setFavorites(data.favorites || []);
+          if (JSON.stringify(favoritesRef.current) !== JSON.stringify(data.favorites)) {
+            setFavorites(data.favorites);
           }
           return;
         }
-        const data = await apiFetchUserData();
-        if (gen !== viewGenRef.current) return;
-        if (data?.sections) {
-          const curSec = JSON.stringify(sectionsRef.current);
-          const newSec = JSON.stringify(data.sections);
-          if (curSec !== newSec) {
-            setSections(data.sections);
-            saveSections(data.sections);
-          }
-          const curFav = JSON.stringify(favoritesRef.current);
-          const newFav = JSON.stringify(data.favorites || []);
-          if (curFav !== newFav) {
-            setFavorites(data.favorites || []);
-            saveFavorites(data.favorites || []);
-          }
-        }
+        await librarySync.sync();
       } catch (err) {
         console.warn('Background sync error:', err);
       }
     };
 
     window.addEventListener('focus', handleVisibilitySync);
+    window.addEventListener('online', handleVisibilitySync);
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
         handleVisibilitySync();
@@ -194,10 +171,11 @@ function App() {
 
     return () => {
       window.removeEventListener('focus', handleVisibilitySync);
+      window.removeEventListener('online', handleVisibilitySync);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       if (syncTimeoutRef.current) clearTimeout(syncTimeoutRef.current);
     };
-  }, []);
+  }, [librarySync]);
 
   // Display Toast Notification
   const showToast = (message) => {
@@ -231,14 +209,11 @@ function App() {
       const sectionNameMatches = sec.sectionName.toLowerCase().includes(query);
       if (sectionNameMatches || matchedButtons.length > 0) {
         const btns = matchedButtons.length > 0 ? matchedButtons : sec.sectionButtons;
-        btns.forEach((btn, bIdx) => {
-          const originalBtnIdx = sec.sectionButtons.findIndex(
-            b => b.buttonName === btn.buttonName && b.pasteValue === btn.pasteValue
-          );
+        btns.forEach((btn) => {
           results.push({
             ...btn,
             sectionIdx: secIdx,
-            buttonIdx: originalBtnIdx !== -1 ? originalBtnIdx : bIdx
+            buttonIdx: sec.sectionButtons.findIndex((b) => b.id === btn.id)
           });
         });
       }
@@ -415,203 +390,125 @@ function App() {
 
   // Section CRUD Operations
   const handleAddSection = (name) => {
-    const updated = [...sections, { sectionName: name, sectionButtons: [] }];
-    setSections(updated);
-    saveAndSync(updated, favorites);
+    commit([...sections, { id: newId(), sectionName: name, sectionButtons: [] }], favorites);
     showToast(`Created section "${name}"`);
   };
 
   const handleDeleteSection = (index) => {
     const sec = sections[index];
     if (confirm(`Are you sure you want to delete the section "${sec.sectionName}" and all of its buttons?`)) {
-      const updated = sections.filter((_, idx) => idx !== index);
-      setSections(updated);
-
-      // Splicing elements can shift indices. Adjust favorites pointing to subsequent indexes
-      const filteredFavs = favorites.filter(fav => fav.sectionId !== index);
-      const adjustedFavs = filteredFavs.map(fav => {
-        if (fav.sectionId > index) {
-          return { ...fav, sectionId: fav.sectionId - 1 };
-        }
-        return fav;
-      });
-      setFavorites(adjustedFavs);
-      saveAndSync(updated, adjustedFavs);
-
+      commit(sections.filter((s) => s.id !== sec.id), favorites);
       showToast(`Deleted section "${sec.sectionName}"`);
     }
   };
 
-  // Button CRUD Operations
-  const handleAddButton = (secIdx, buttonName, pasteValue) => {
-    const updated = sections.map((sec, idx) => {
-      if (idx === secIdx) {
-        return {
-          ...sec,
-          sectionButtons: [...sec.sectionButtons, { buttonName, pasteValue }]
-        };
-      }
-      return sec;
-    });
-    setSections(updated);
-    saveAndSync(updated, favorites);
+  // Button CRUD Operations. Snippets are looked up by ID, because a sync can move
+  // them while a menu or form is open.
+  const replaceButtons = (sectionIdx, update) =>
+    sections.map((sec, idx) => (idx === sectionIdx ? { ...sec, sectionButtons: update(sec.sectionButtons) } : sec));
+
+  const handleSetActiveSection = (index) => {
+    setActiveSectionIdx(index);
+    addTargetIdRef.current = sections[index]?.id ?? null;
+  };
+
+  const handleAddButton = (_secIdx, buttonName, pasteValue) => {
+    const sectionIdx = sections.findIndex((s) => s.id === addTargetIdRef.current);
+    if (sectionIdx === -1) {
+      showToast('That section was deleted on another device.');
+      return;
+    }
+    commit(replaceButtons(sectionIdx, (btns) => [...btns, { id: newId(), buttonName, pasteValue }]), favorites);
     showToast(`Created button "${buttonName}"`);
   };
 
-  const handleEditButton = (secIdx, btnIdx, buttonName, pasteValue) => {
-    const updated = sections.map((sec, idx) => {
-      if (idx === secIdx) {
-        const updatedButtons = sec.sectionButtons.map((btn, bIdx) => {
-          if (bIdx === btnIdx) {
-            return { buttonName, pasteValue };
-          }
-          return btn;
-        });
-        return { ...sec, sectionButtons: updatedButtons };
-      }
-      return sec;
-    });
-    setSections(updated);
-
-    // Sync edited fields inside Favorites
-    const updatedFavs = favorites.map(fav => {
-      if (fav.sectionId === secIdx && fav.buttonId === btnIdx) {
-        return { ...fav, buttonName, pasteValue };
-      }
-      return fav;
-    });
-    setFavorites(updatedFavs);
-    saveAndSync(updated, updatedFavs);
-
+  const handleEditButton = (_secIdx, _btnIdx, buttonName, pasteValue) => {
+    const { id } = activeButtonCoords;
+    const found = findSnippet(sections, id);
+    if (!found) {
+      showToast('That button was deleted on another device.');
+      return;
+    }
+    commit(
+      replaceButtons(found.sectionIdx, (btns) => btns.map((b) => (b.id === id ? { ...b, buttonName, pasteValue } : b))),
+      favorites
+    );
     showToast(`Updated button "${buttonName}"`);
   };
 
-  const handleDeleteButton = ({ sectionIdx, buttonIdx }) => {
-    const btn = sections[sectionIdx]?.sectionButtons[buttonIdx];
-    if (!btn) return;
-
-    if (confirm(`Are you sure you want to delete the button "${btn.buttonName}"?`)) {
-      const updated = sections.map((sec, idx) => {
-        if (idx === sectionIdx) {
-          const updatedButtons = sec.sectionButtons.filter((_, bIdx) => bIdx !== buttonIdx);
-          return { ...sec, sectionButtons: updatedButtons };
-        }
-        return sec;
-      });
-      setSections(updated);
-
-      // Clean up favorites and adjust indices of shifted buttons
-      const filteredFavs = favorites.filter(fav => !(fav.sectionId === sectionIdx && fav.buttonId === buttonIdx));
-      const adjustedFavs = filteredFavs.map(fav => {
-        if (fav.sectionId === sectionIdx && fav.buttonId > buttonIdx) {
-          return { ...fav, buttonId: fav.buttonId - 1 };
-        }
-        return fav;
-      });
-      setFavorites(adjustedFavs);
-      saveAndSync(updated, adjustedFavs);
-
-      showToast(`Deleted button "${btn.buttonName}"`);
+  const handleDeleteButton = ({ id }) => {
+    const found = findSnippet(sections, id);
+    if (!found) return;
+    const { buttonName } = found.button;
+    if (confirm(`Are you sure you want to delete the button "${buttonName}"?`)) {
+      commit(replaceButtons(found.sectionIdx, (btns) => btns.filter((b) => b.id !== id)), favorites);
+      showToast(`Deleted button "${buttonName}"`);
     }
   };
 
   // Favorites Operations
-  const handleAddFavorite = ({ sectionIdx, buttonIdx }) => {
-    const btn = sections[sectionIdx]?.sectionButtons[buttonIdx];
-    if (!btn) return;
-
-    const isAlreadyFav = favorites.some(fav => fav.sectionId === sectionIdx && fav.buttonId === buttonIdx);
-    if (isAlreadyFav) {
-      showToast(`"${btn.buttonName}" is already favorited!`);
+  const handleAddFavorite = ({ id }) => {
+    const found = findSnippet(sections, id);
+    if (!found) return;
+    const { buttonName } = found.button;
+    if (favorites.some((fav) => fav.snippetId === id)) {
+      showToast(`"${buttonName}" is already favorited!`);
       return;
     }
-
-    const newFav = {
-      ...btn,
-      sectionId: sectionIdx,
-      buttonId: buttonIdx
-    };
-
-    const updated = [...favorites, newFav];
-    setFavorites(updated);
-    saveAndSync(sections, updated);
-    showToast(`Added "${btn.buttonName}" to Favorites!`);
+    commit(sections, [...favorites, { snippetId: id }]);
+    showToast(`Added "${buttonName}" to Favorites!`);
   };
 
-  const handleRemoveFavorite = (favIdx) => {
-    const fav = favorites[favIdx];
+  const handleRemoveFavorite = (snippetId) => {
+    const fav = favorites.find((f) => f.snippetId === snippetId);
     if (!fav) return;
-    const updated = favorites.filter((_, idx) => idx !== favIdx);
-    setFavorites(updated);
-    saveAndSync(sections, updated);
+    commit(sections, favorites.filter((f) => f.snippetId !== snippetId));
     showToast(`Removed "${fav.buttonName}" from Favorites`);
   };
 
-  // Reorder Sections
-  const handleReorderSections = (newSections) => {
-    setSections(newSections);
-
-    // Sync favorite mappings to new section positions
-    const adjustedFavs = favorites.map(fav => {
-      const oldSectionName = sections[fav.sectionId]?.sectionName;
-      const newIdx = newSections.findIndex(sec => sec.sectionName === oldSectionName);
-      if (newIdx !== -1) {
-        return { ...fav, sectionId: newIdx };
-      }
-      return fav;
-    });
-    setFavorites(adjustedFavs);
-    saveAndSync(newSections, adjustedFavs);
-
+  // Reorder Sections. Only the order is taken from the dialog, whose copy of the
+  // sections may be older than what is on screen.
+  const handleReorderSections = (newOrder) => {
+    const rank = new Map(newOrder.map((sec, idx) => [sec.id, idx]));
+    const rankOf = (sec) => rank.get(sec.id) ?? rank.size;
+    commit([...sections].sort((a, b) => rankOf(a) - rankOf(b)), favorites);
     showToast('Sections reordered successfully!');
   };
 
   // Import JSON Data
   const handleImportData = (importedSections) => {
-    const updated = [...sections, ...importedSections];
-    setSections(updated);
-    saveAndSync(updated, favorites);
+    const imported = withIds({ sections: importedSections, favorites: [] });
+    commit([...sections, ...imported.sections], favorites);
     showToast(`Successfully imported ${importedSections.length} sections!`);
   };
 
   // Clear all data
   const handleClearAll = () => {
-    setSections([]);
-    setFavorites([]);
-    saveAndSync([], []);
+    commit([], []);
     showToast('All sections and favorites deleted.');
   };
 
   // Auth Success Handler
-  const handleAuthSuccess = async (newUser, initialData) => {
+  const handleAuthSuccess = async (newUser) => {
     setUser(newUser);
-    if (initialData?.initialSections && initialData.initialSections.length > 0) {
-      setSections(initialData.initialSections);
-      setFavorites(initialData.initialFavorites || []);
-      saveSections(initialData.initialSections);
-      saveFavorites(initialData.initialFavorites || []);
-    } else {
-      try {
-        const data = await apiFetchUserData();
-        if (data?.sections) {
-          setSections(data.sections);
-          setFavorites(data.favorites || []);
-          saveSections(data.sections);
-          saveFavorites(data.favorites || []);
-        }
-      } catch (err) {
-        console.error('Failed to load user data on login:', err);
-      }
+    const local = librarySync.signIn(newUser);
+    setSections(local.sections);
+    setFavorites(local.favorites);
+    try {
+      await librarySync.sync();
+    } catch (err) {
+      console.error('Failed to load user data on login:', err);
     }
   };
 
   // Switch between the regular and lihim views, resetting transient UI state.
-  const switchView = (lihim, data) => {
+  const switchView = (lihim, lihimData) => {
+    const data = lihim ? withIds(lihimData) : librarySync.getData();
     viewGenRef.current += 1;
     lihimRef.current = lihim;
     setIsLihim(lihim);
-    setSections(lihim ? data.sections || [] : loadSections());
-    setFavorites(lihim ? data.favorites || [] : loadFavorites());
+    setSections(data.sections);
+    setFavorites(data.favorites);
     setSearchQuery('');
     setKeyboardNavIndex(-1);
     setActiveModal(null);
@@ -649,6 +546,7 @@ function App() {
   const handleLogout = async () => {
     if (lihimRef.current) switchView(false);
     await apiLogout();
+    librarySync.signOut();
     setUser(null);
     setSyncStatus('idle');
     showToast('Signed out successfully');
@@ -833,7 +731,7 @@ function App() {
         onContextMenu={handleContextMenuTrigger}
         onOpenModal={setActiveModal}
         onDeleteSection={handleDeleteSection}
-        onSetActiveSection={setActiveSectionIdx}
+        onSetActiveSection={handleSetActiveSection}
         onNavigateToSections={() => setMobileTab('sections')}
         searchInputRef={searchInputRef}
         keyboardNavIndex={keyboardNavIndex}

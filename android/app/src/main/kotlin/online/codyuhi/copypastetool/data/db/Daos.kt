@@ -61,6 +61,15 @@ interface CopyPasteDao {
     @Query("UPDATE buttons SET isFavorite = :isFavorite WHERE id = :buttonId")
     suspend fun setFavorite(buttonId: Long, isFavorite: Boolean)
 
+    @Query("SELECT * FROM sync_state LIMIT 1")
+    suspend fun getSyncState(): SyncStateEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun setSyncState(state: SyncStateEntity)
+
+    @Query("DELETE FROM sync_state")
+    suspend fun clearSyncState()
+
     @Query("DELETE FROM sections")
     suspend fun clearSections()
 
@@ -77,22 +86,4 @@ interface CopyPasteDao {
             insertButtons(updatedBtns)
         }
     }
-}
-
-@Dao
-interface OutboxDao {
-    @Query("SELECT * FROM outbox ORDER BY createdAt ASC")
-    fun observePending(): Flow<List<OutboxEntity>>
-
-    @Query("SELECT * FROM outbox ORDER BY createdAt ASC")
-    suspend fun getPending(): List<OutboxEntity>
-
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(outbox: OutboxEntity): Long
-
-    @Query("DELETE FROM outbox WHERE id = :id")
-    suspend fun delete(id: Long)
-
-    @Query("DELETE FROM outbox")
-    suspend fun clearAll()
 }

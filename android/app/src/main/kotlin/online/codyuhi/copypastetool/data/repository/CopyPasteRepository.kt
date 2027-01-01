@@ -1,5 +1,6 @@
 package online.codyuhi.copypastetool.data.repository
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -11,21 +12,17 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import online.codyuhi.copypastetool.data.api.CopyPasteApi
 import online.codyuhi.copypastetool.data.api.SablierInterceptor
 import online.codyuhi.copypastetool.data.db.ButtonEntity
 import online.codyuhi.copypastetool.data.db.CopyPasteDao
-import online.codyuhi.copypastetool.data.db.OutboxDao
-import online.codyuhi.copypastetool.data.db.OutboxEntity
 import online.codyuhi.copypastetool.data.db.SectionEntity
-import online.codyuhi.copypastetool.data.model.CopyButton
-import online.codyuhi.copypastetool.data.model.CopySection
-import online.codyuhi.copypastetool.data.model.FavoriteButton
 import online.codyuhi.copypastetool.data.model.LoginRequest
 import online.codyuhi.copypastetool.data.model.RegisterRequest
-import online.codyuhi.copypastetool.data.model.UserDataPayload
+import online.codyuhi.copypastetool.data.sync.ApiSyncRemote
+import online.codyuhi.copypastetool.data.sync.SyncEngine
+import online.codyuhi.copypastetool.data.sync.SyncHttpException
+import online.codyuhi.copypastetool.data.sync.SyncStore
 
 data class SectionWithButtons(
     val section: SectionEntity,
@@ -41,7 +38,7 @@ sealed interface SyncStatus {
 
 class CopyPasteRepository(
     private val copyPasteDao: CopyPasteDao,
-    private val outboxDao: OutboxDao,
+    private val syncStore: SyncStore,
     private val api: CopyPasteApi,
     private val settingsRepository: SettingsRepository,
     private val sablierInterceptor: SablierInterceptor,
@@ -58,6 +55,7 @@ class CopyPasteRepository(
     private val _isLihim = MutableStateFlow(false)
     val isLihim: StateFlow<Boolean> = _isLihim.asStateFlow()
     private val lihimPushLock = Mutex()
+    private val syncLock = Mutex()
 
     private val roomSectionsWithButtons: Flow<List<SectionWithButtons>> =
         combine(copyPasteDao.observeSections(), copyPasteDao.observeButtons()) { sections, buttons ->
@@ -215,6 +213,9 @@ class CopyPasteRepository(
     }
 
     suspend fun seedDefaultsIfEmpty() {
+        // An empty library is a valid synced state ("clear all"), so only a phone that
+        // has never had an account gets the examples.
+        if (syncStore.state() != null || !settingsRepository.authToken.firstOrNull().isNullOrBlank()) return
         val existingSections = copyPasteDao.getSections()
         if (existingSections.isEmpty()) {
             val starterData = listOf(
@@ -255,113 +256,66 @@ class CopyPasteRepository(
         }
     }
 
-    suspend fun syncWithServer(): Result<Unit> {
+    /**
+     * Sends unsent edits and, with [pull], fetches changes from other devices.
+     * A [quiet] sync does not show its progress or connection problems.
+     */
+    suspend fun syncWithServer(pull: Boolean = true, quiet: Boolean = false): Result<Unit> {
         // Room is untouched while lihim is open, so a sync then means "save lihim".
         if (_isLihim.value) {
             pushLihim()
             return Result.success(Unit)
         }
-        val token = settingsRepository.authToken.firstOrNull()
-        if (token.isNullOrBlank()) {
-            _syncStatus.value = SyncStatus.Idle
-            return Result.success(Unit)
-        }
-
-        _syncStatus.value = SyncStatus.Syncing
-        val authHeader = "Bearer $token"
-
-        return try {
-            val currentSections = copyPasteDao.getSections()
-            val currentButtons = copyPasteDao.getButtons()
-
-            val buttonsBySection = currentButtons.groupBy { it.sectionId }
-
-            val payloadSections = currentSections.map { sec ->
-                CopySection(
-                    sectionName = sec.name,
-                    sectionButtons = (buttonsBySection[sec.id] ?: emptyList()).map { btn ->
-                        CopyButton(
-                            buttonName = btn.buttonName,
-                            pasteValue = btn.pasteValue
-                        )
-                    }
-                )
+        return syncLock.withLock {
+            val token = settingsRepository.authToken.firstOrNull()
+            val userId = settingsRepository.userId.firstOrNull()
+            if (token.isNullOrBlank() || userId.isNullOrBlank()) {
+                _syncStatus.value = SyncStatus.Idle
+                return@withLock Result.success(Unit)
             }
 
-            val payloadFavorites = currentButtons.filter { it.isFavorite }.mapIndexed { idx, btn ->
-                FavoriteButton(
-                    buttonName = btn.buttonName,
-                    pasteValue = btn.pasteValue,
-                    sectionId = 0,
-                    buttonId = idx
-                )
-            }
-
-            val payload = UserDataPayload(
-                sections = payloadSections,
-                favorites = payloadFavorites
-            )
-
-            val putRes = api.putData(authHeader, payload)
-            if (putRes.isSuccessful) {
-                settingsRepository.setLastSyncTime(System.currentTimeMillis())
-                _syncStatus.value = SyncStatus.Success("Synced with homelab")
+            if (!quiet) _syncStatus.value = SyncStatus.Syncing
+            try {
+                val contacted = SyncEngine(syncStore, ApiSyncRemote(api, "Bearer $token")).sync(userId, pull)
+                if (contacted) settingsRepository.setLastSyncTime(System.currentTimeMillis())
+                _syncStatus.value = if (quiet) SyncStatus.Idle else SyncStatus.Success("Synced with homelab")
                 Result.success(Unit)
-            } else {
-                if (putRes.code() == 401) {
+            } catch (e: CancellationException) {
+                _syncStatus.value = SyncStatus.Idle
+                throw e
+            } catch (e: Exception) {
+                if (e is SyncHttpException && e.code == 401) {
                     settingsRepository.clearAuth()
                 }
-                _syncStatus.value = SyncStatus.Error("Sync failed: HTTP ${putRes.code()}")
-                Result.failure(Exception("Sync failed: HTTP ${putRes.code()}"))
+                if (!quiet) {
+                    _syncStatus.value = SyncStatus.Error(
+                        if (e is SyncHttpException) "Sync failed: HTTP ${e.code}" else e.message ?: "Failed to connect to homelab"
+                    )
+                }
+                Result.failure(e)
             }
-        } catch (e: Exception) {
-            _syncStatus.value = SyncStatus.Error(e.message ?: "Failed to connect to homelab")
-            Result.failure(e)
         }
     }
 
-    suspend fun pullFromServer(): Result<Unit> {
-        val token = settingsRepository.authToken.firstOrNull() ?: return Result.failure(Exception("Not logged in"))
-        _syncStatus.value = SyncStatus.Syncing
-        val authHeader = "Bearer $token"
+    /** Called when the app comes to the foreground. */
+    fun syncOnOpen() {
+        scope.launch { syncWithServer(quiet = true) }
+    }
 
-        return try {
-            val res = api.getData(authHeader)
-            if (res.isSuccessful) {
-                val data = res.body()
-                if (data != null && (data.sections.isNotEmpty() || data.favorites.isNotEmpty())) {
-                    val favoriteNames = data.favorites.map { it.buttonName to it.pasteValue }.toSet()
-
-                    val mapped = data.sections.mapIndexed { secIdx, sec ->
-                        val sectionEntity = SectionEntity(name = sec.sectionName, sortOrder = secIdx)
-                        val buttonEntities = sec.sectionButtons.mapIndexed { btnIdx, btn ->
-                            val isFav = favoriteNames.contains(btn.buttonName to btn.pasteValue)
-                            ButtonEntity(
-                                sectionId = 0,
-                                buttonName = btn.buttonName,
-                                pasteValue = btn.pasteValue,
-                                sortOrder = btnIdx,
-                                isFavorite = isFav
-                            )
-                        }
-                        Pair(sectionEntity, buttonEntities)
-                    }
-                    copyPasteDao.replaceAll(mapped)
-                }
-                settingsRepository.setLastSyncTime(System.currentTimeMillis())
-                _syncStatus.value = SyncStatus.Success("Loaded cloud snippets")
-                Result.success(Unit)
-            } else {
-                if (res.code() == 401) {
-                    settingsRepository.clearAuth()
-                }
-                _syncStatus.value = SyncStatus.Error("Failed to fetch cloud snippets: HTTP ${res.code()}")
-                Result.failure(Exception("HTTP ${res.code()}"))
+    /**
+     * Stores the session. Unsent edits survive when the same user signs in again;
+     * another user's snippets are removed unless [keepLocal] is set.
+     */
+    private suspend fun startSession(token: String, username: String, userId: String, keepLocal: Boolean) {
+        syncLock.withLock {
+            val previous = syncStore.state()
+            if (previous?.userId != userId) {
+                syncStore.setState(null)
+                if (!keepLocal && !previous?.userId.isNullOrEmpty()) copyPasteDao.replaceAll(emptyList())
             }
-        } catch (e: Exception) {
-            _syncStatus.value = SyncStatus.Error(e.message ?: "Cloud sync failed")
-            Result.failure(e)
+            settingsRepository.setAuth(token, username, userId)
         }
+        syncWithServer()
     }
 
     suspend fun login(username: String, pass: String): Result<Unit> {
@@ -369,8 +323,7 @@ class CopyPasteRepository(
             val res = api.login(LoginRequest(username = username, password = pass))
             if (res.isSuccessful && res.body() != null) {
                 val body = res.body()!!
-                settingsRepository.setAuth(body.token, body.user.username, body.user.id)
-                pullFromServer()
+                startSession(body.token, body.user.username, body.user.id, keepLocal = false)
                 Result.success(Unit)
             } else {
                 val err = res.errorBody()?.string() ?: "Invalid credentials"
@@ -383,35 +336,19 @@ class CopyPasteRepository(
 
     suspend fun register(username: String, pass: String): Result<Unit> {
         return try {
-            val currentSections = copyPasteDao.getSections()
-            val currentButtons = copyPasteDao.getButtons()
-            val buttonsBySection = currentButtons.groupBy { it.sectionId }
-
-            val payloadSections = currentSections.map { sec ->
-                CopySection(
-                    sectionName = sec.name,
-                    sectionButtons = (buttonsBySection[sec.id] ?: emptyList()).map { btn ->
-                        CopyButton(buttonName = btn.buttonName, pasteValue = btn.pasteValue)
-                    }
-                )
-            }
-            val payloadFavorites = currentButtons.filter { it.isFavorite }.mapIndexed { idx, btn ->
-                FavoriteButton(buttonName = btn.buttonName, pasteValue = btn.pasteValue, sectionId = 0, buttonId = idx)
-            }
-
+            val local = syncStore.snapshot()
             val res = api.register(
                 RegisterRequest(
                     username = username,
                     password = pass,
-                    initialSections = payloadSections,
-                    initialFavorites = payloadFavorites
+                    initialSections = local.sections,
+                    initialFavorites = local.favorites
                 )
             )
 
             if (res.isSuccessful && res.body() != null) {
                 val body = res.body()!!
-                settingsRepository.setAuth(body.token, body.user.username, body.user.id)
-                _syncStatus.value = SyncStatus.Success("Account registered and synced")
+                startSession(body.token, body.user.username, body.user.id, keepLocal = true)
                 Result.success(Unit)
             } else {
                 val err = res.errorBody()?.string() ?: "Registration failed"

@@ -3,6 +3,7 @@ package online.codyuhi.copypastetool.data.api
 import online.codyuhi.copypastetool.data.model.AuthResponse
 import online.codyuhi.copypastetool.data.model.GenericResponse
 import online.codyuhi.copypastetool.data.model.LoginRequest
+import online.codyuhi.copypastetool.data.model.PutDataRequest
 import online.codyuhi.copypastetool.data.model.RegisterRequest
 import online.codyuhi.copypastetool.data.model.User
 import online.codyuhi.copypastetool.data.model.UserDataPayload
@@ -32,8 +33,8 @@ interface CopyPasteApi {
     @PUT("api/data")
     suspend fun putData(
         @Header("Authorization") auth: String,
-        @Body req: UserDataPayload
-    ): Response<GenericResponse>
+        @Body req: PutDataRequest
+    ): Response<UserDataPayload>
 
     // Admin-only; anyone else gets a 404.
     @GET("api/lihim/data")

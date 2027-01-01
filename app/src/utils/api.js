@@ -142,14 +142,15 @@ export const apiFetchUserData = async () => {
   return await res.json();
 };
 
-export const apiSaveUserData = async (sections, favorites) => {
+// Sends the full library plus what it is based on; returns the merged result.
+export const apiSaveUserData = async (payload) => {
   const token = getAuthToken();
   if (!token) return null;
 
   const res = await fetch(`${API_BASE}/data`, {
     method: 'PUT',
     headers: authHeaders(),
-    body: JSON.stringify({ sections, favorites })
+    body: JSON.stringify(payload)
   });
 
   if (!res.ok) {

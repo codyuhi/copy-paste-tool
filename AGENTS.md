@@ -14,15 +14,23 @@
   - `internal/handlers`: REST API endpoints for `/api/auth/register`, `/api/auth/login`, `/api/auth/me`, `/api/auth/logout`, `/api/data` (GET/PUT), `/api/lihim/data` (GET/PUT), and `/healthz`.
   - `internal/lihim`: AES-256-GCM sealing for the lihim snippet set (`lihim_data` table, user id bound as AAD). Key from `LIHIM_KEY`; admins from `ADMIN_USERNAMES` (comma separated). Both come from Vault `secret/copy-paste-tool/lihim`. Without a key, or for non-admins, every `/api/lihim/*` request is a 404.
 - **Web Frontend (`/app`)**: React SPA + Vite, Cedar design tokens in `index.css`, offline `localStorage` helper (`storage.js`) and REST sync client (`api.js`). Served by Go backend runner.
-- **Android Client (`/android`)**: Native Kotlin + Jetpack Compose + Material 3 themed with Cedar (`cedar-design-system`), Room DB offline cache (`copypaste.db`), WorkManager outbox sync, OkHttp with Sablier cold-start wake handling, 1-tap copy to system clipboard with tactile haptic feedback, Quick Settings tile (`CopyPasteTileService`), Android Share Target (`ACTION_SEND`), and Galaxy Z Fold content-first adaptive layout (≥85% width to main content).
+- **Android Client (`/android`)**: Native Kotlin + Jetpack Compose + Material 3 themed with Cedar (`cedar-design-system`), Room DB offline cache (`copypaste.db`), WorkManager background sync, OkHttp with Sablier cold-start wake handling, 1-tap copy to system clipboard with tactile haptic feedback, Quick Settings tile (`CopyPasteTileService`), Android Share Target (`ACTION_SEND`), and Galaxy Z Fold content-first adaptive layout (≥85% width to main content).
 
 ## Golden Rules
 1. **Zero CGO**: only `modernc.org/sqlite`; builder image `golang:alpine`.
 2. **Pure GitOps**: manifests live in `app-deployments/minipc/copy-paste-tool`; never use imperative `kubectl` mutations.
 3. **Cedar Design Language**: Colors, typography, and radii come strictly from Cedar tokens. Custom in-app Light/Dark theme toggle persisted in DataStore. No Material You / dynamic color. No sparkle/AI icons.
 4. **Foldable Content-First (Galaxy Z Fold 8 Ultra)**: Slim 72dp icon rail on wide screens (≥600dp), allocating ≥85% width to main snippet cards and fluid grids. Single pane with bottom navigation on compact screens (<600dp).
-5. **Offline-First Resilience**: Room DB is the local source of truth. The app functions with zero network access and flushes outbox mutations to the homelab backend when connectivity is restored.
+5. **Offline-First Resilience**: Room DB is the local source of truth. The app functions with zero network access and sends unsent edits to the homelab backend when connectivity is restored.
 6. **One app, one icon**: All variants share `online.codyuhi.copypastetool` application ID. Always install using `install_apk.py`.
+
+## Sync
+- Sections and snippets have a stable `id`; favorites reference `snippetId`. Never identify a snippet by position or name.
+- `user_data.revision` counts saves. Clients keep the last synced server state (the "base": `cpt_sync_base` in web `localStorage`, the `sync_state` table in Room) and have unsent edits when their local data differs from it.
+- `PUT /api/data` takes the full library plus `baseRevision` and `base`, and returns the resulting library. When the server moved on, `internal/snippets.Merge` does a three-way merge. This is the only merge implementation; clients just apply the answer. An edit wins over a delete; conflicting edits to one snippet keep both ("conflict copy").
+- A PUT without `baseRevision` (web before 2.2, Android before 1.2) gets a 409 and changes nothing.
+- Android pulls when the app opens; the 30-minute worker only contacts the server when there are unsent edits. Web syncs on load, focus and reconnect.
+- Lihim data has IDs but no revision or merge: the last save wins.
 
 ## Lihim
 - Admins open it by tapping the header title 5 times within 2.5s (web and Android); tap 5 times again or use Exit to leave.

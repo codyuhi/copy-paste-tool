@@ -14,7 +14,7 @@ Native Android client for `copy-paste-tool`, providing a high-performance, offli
   - **Inner Screen (Medium 752×834 dp)**: Slim 72dp icon navigation rail dedicating ≥85% (~680dp) of screen width to an expansive 2-column fluid snippet grid with filter chips and slide-over dialogs.
 - **Data & Offline Resilience**:
   - Offline-first **Room database** (`copypaste.db`) caching sections, buttons, and favorites.
-  - Outbox synchronization pattern with **WorkManager** background sync.
+  - Two-way sync (`data/sync/SyncEngine.kt`) with **WorkManager** background sync of unsent edits.
   - **Sablier Cold-Start Resilience**: OkHttp interceptor catches HTML waiting responses from `https://copy-paste-tool.lan.codyuhi.online/api/...`, performs exponential backoff retries, and shows a calm Cedar waking banner while keeping local snippets fully accessible.
 - **Native Integrations**:
   - **Tap-to-Copy with Haptic Feedback**: 1-tap copy to system `ClipboardManager` with tactile vibration tick (`HapticFeedbackConstants.CONFIRM`).

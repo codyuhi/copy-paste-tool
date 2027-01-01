@@ -11,6 +11,7 @@ import (
 
 	"github.com/codyuhi/copy-paste-tool/backend/internal/auth"
 	"github.com/codyuhi/copy-paste-tool/backend/internal/models"
+	"github.com/codyuhi/copy-paste-tool/backend/internal/snippets"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -93,15 +94,10 @@ func (h *Handler) GetLihimData(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusInternalServerError, "Failed to decode data")
 		return
 	}
-	if p.Sections == nil {
-		p.Sections = []models.CopySection{}
-	}
-	if p.Favorites == nil {
-		p.Favorites = []models.FavoriteButton{}
-	}
+	d := snippets.Normalize(snippets.Data{Sections: p.Sections, Favorites: p.Favorites})
 	respondJSON(w, http.StatusOK, models.UserDataPayload{
-		Sections:  p.Sections,
-		Favorites: p.Favorites,
+		Sections:  d.Sections,
+		Favorites: d.Favorites,
 		UpdatedAt: updatedAt,
 	})
 }
@@ -115,13 +111,8 @@ func (h *Handler) PutLihimData(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusBadRequest, "Invalid request payload")
 		return
 	}
-	p := sealedPayload{Sections: req.Sections, Favorites: req.Favorites}
-	if p.Sections == nil {
-		p.Sections = []models.CopySection{}
-	}
-	if p.Favorites == nil {
-		p.Favorites = []models.FavoriteButton{}
-	}
+	d := snippets.Normalize(snippets.Data{Sections: req.Sections, Favorites: req.Favorites})
+	p := sealedPayload{Sections: d.Sections, Favorites: d.Favorites}
 
 	plain, err := json.Marshal(p)
 	if err != nil {

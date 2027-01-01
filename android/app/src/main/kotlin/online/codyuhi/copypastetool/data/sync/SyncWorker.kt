@@ -21,7 +21,9 @@ class SyncWorker(
         val repo = app.container.copyPasteRepository
 
         return try {
-            val result = repo.syncWithServer()
+            // Only sends unsent edits, so it does not wake the sleeping backend for
+            // nothing. Opening the app fetches changes from other devices.
+            val result = repo.syncWithServer(pull = false, quiet = true)
             if (result.isSuccess) {
                 Result.success()
             } else {

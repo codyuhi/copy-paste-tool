@@ -175,7 +175,9 @@ func TestDataPersistenceAndCrossDeviceSync(t *testing.T) {
 	token := authRes.Token
 
 	// Device 1: PUT updated data
-	updatePayload := models.UserDataPayload{
+	baseRevision := int64(1)
+	updatePayload := models.PutDataRequest{
+		BaseRevision: &baseRevision,
 		Sections: []models.CopySection{
 			{
 				SectionName: "Links",

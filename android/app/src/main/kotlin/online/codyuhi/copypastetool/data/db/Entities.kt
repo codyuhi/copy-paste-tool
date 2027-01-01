@@ -1,9 +1,11 @@
 package online.codyuhi.copypastetool.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import java.util.UUID
 
 @Entity(
     tableName = "sections",
@@ -14,6 +16,9 @@ data class SectionEntity(
     val id: Long = 0,
     val name: String,
     val sortOrder: Int = 0,
+    /** ID shared with the server. Empty until the first sync for data from before 1.2. */
+    @ColumnInfo(defaultValue = "")
+    val uid: String = UUID.randomUUID().toString(),
 )
 
 @Entity(
@@ -36,13 +41,17 @@ data class ButtonEntity(
     val pasteValue: String,
     val sortOrder: Int = 0,
     val isFavorite: Boolean = false,
+    /** ID shared with the server. Empty until the first sync for data from before 1.2. */
+    @ColumnInfo(defaultValue = "")
+    val uid: String = UUID.randomUUID().toString(),
 )
 
-@Entity(tableName = "outbox")
-data class OutboxEntity(
-    @PrimaryKey(autoGenerate = true)
-    val id: Long = 0,
-    val action: String, // "PUT_DATA"
-    val payloadJson: String,
-    val createdAt: Long = System.currentTimeMillis(),
+/** The single row behind [online.codyuhi.copypastetool.data.sync.SyncState]. */
+@Entity(tableName = "sync_state")
+data class SyncStateEntity(
+    @PrimaryKey
+    val id: Int = 1,
+    val userId: String,
+    val revision: Long,
+    val baseJson: String?,
 )

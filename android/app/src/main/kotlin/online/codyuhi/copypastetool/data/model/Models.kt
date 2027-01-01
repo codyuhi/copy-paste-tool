@@ -6,12 +6,14 @@ import kotlinx.serialization.Serializable
 data class CopyButton(
     val buttonName: String,
     val pasteValue: String,
+    val id: String = "",
 )
 
 @Serializable
 data class CopySection(
     val sectionName: String,
     val sectionButtons: List<CopyButton> = emptyList(),
+    val id: String = "",
 )
 
 @Serializable
@@ -20,6 +22,7 @@ data class FavoriteButton(
     val pasteValue: String,
     val sectionId: Int = 0,
     val buttonId: Int = 0,
+    val snippetId: String = "",
 )
 
 @Serializable
@@ -27,6 +30,16 @@ data class UserDataPayload(
     val sections: List<CopySection> = emptyList(),
     val favorites: List<FavoriteButton> = emptyList(),
     val updatedAt: String? = null,
+    val revision: Long? = null,
+)
+
+/** [baseRevision] and [base] describe the server state the sent data is based on. */
+@Serializable
+data class PutDataRequest(
+    val sections: List<CopySection>,
+    val favorites: List<FavoriteButton>,
+    val baseRevision: Long,
+    val base: UserDataPayload?,
 )
 
 @Serializable

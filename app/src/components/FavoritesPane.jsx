@@ -28,11 +28,11 @@ const FavoritesPane = ({ favorites, onCopy, onContextMenu, onRemoveFavorite, isA
           {favorites.map((fav, idx) => {
             const isTemplated = hasPlaceholders(fav.pasteValue);
             return (
-              <div key={idx} className="fav-item-row">
+              <div key={fav.snippetId} className="fav-item-row">
                 <button
                   className="fav-item"
                   onClick={() => onCopy(fav.buttonName, fav.pasteValue)}
-                  onContextMenu={(e) => onContextMenu(e, 'favorite', idx)}
+                  onContextMenu={(e) => onContextMenu(e, 'favorite', fav.snippetId)}
                   title={fav.pasteValue}
                 >
                   <div className="fav-item-name" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
@@ -61,9 +61,9 @@ const FavoritesPane = ({ favorites, onCopy, onContextMenu, onRemoveFavorite, isA
                   onClick={(e) => {
                     e.stopPropagation();
                     if (onRemoveFavorite) {
-                      onRemoveFavorite(idx);
+                      onRemoveFavorite(fav.snippetId);
                     } else {
-                      onContextMenu(e, 'favorite', idx);
+                      onContextMenu(e, 'favorite', fav.snippetId);
                     }
                   }}
                   aria-label={`Remove ${fav.buttonName} from favorites`}

@@ -24,9 +24,10 @@ class LihimStore {
 
     fun load(payload: UserDataPayload) {
         nextId = 1L
-        val favoriteKeys = payload.favorites.map { it.buttonName to it.pasteValue }.toSet()
+        val favoriteIds = payload.favorites.map { it.snippetId }.filter { it.isNotEmpty() }.toSet()
+        val favoriteKeys = payload.favorites.filter { it.snippetId.isEmpty() }.map { it.buttonName to it.pasteValue }.toSet()
         _sections.value = payload.sections.mapIndexed { secIdx, sec ->
-            val section = SectionEntity(id = nextId++, name = sec.sectionName, sortOrder = secIdx)
+            val section = SectionEntity(id = nextId++, name = sec.sectionName, sortOrder = secIdx, uid = sec.id)
             SectionWithButtons(
                 section = section,
                 buttons = sec.sectionButtons.mapIndexed { btnIdx, btn ->
@@ -36,7 +37,8 @@ class LihimStore {
                         buttonName = btn.buttonName,
                         pasteValue = btn.pasteValue,
                         sortOrder = btnIdx,
-                        isFavorite = (btn.buttonName to btn.pasteValue) in favoriteKeys
+                        isFavorite = btn.id in favoriteIds || (btn.buttonName to btn.pasteValue) in favoriteKeys,
+                        uid = btn.id
                     )
                 }
             )
@@ -53,14 +55,15 @@ class LihimStore {
         val sections = current.map { s ->
             CopySection(
                 sectionName = s.section.name,
-                sectionButtons = s.buttons.map { CopyButton(buttonName = it.buttonName, pasteValue = it.pasteValue) }
+                sectionButtons = s.buttons.map { CopyButton(buttonName = it.buttonName, pasteValue = it.pasteValue, id = it.uid) },
+                id = s.section.uid
             )
         }
         val favorites = mutableListOf<FavoriteButton>()
         current.forEachIndexed { secIdx, s ->
             s.buttons.forEachIndexed { btnIdx, b ->
                 if (b.isFavorite) {
-                    favorites += FavoriteButton(b.buttonName, b.pasteValue, sectionId = secIdx, buttonId = btnIdx)
+                    favorites += FavoriteButton(b.buttonName, b.pasteValue, sectionId = secIdx, buttonId = btnIdx, snippetId = b.uid)
                 }
             }
         }

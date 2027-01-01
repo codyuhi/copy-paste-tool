@@ -15,20 +15,25 @@ type User struct {
 	UpdatedAt    time.Time `json:"updatedAt"`
 }
 
-// CopyButton represents an individual copy/paste item
+// CopyButton represents an individual copy/paste item. ID is stable across
+// renames, edits and reordering; the server fills it in when a client omits it.
 type CopyButton struct {
+	ID         string `json:"id,omitempty"`
 	ButtonName string `json:"buttonName"`
 	PasteValue string `json:"pasteValue"`
 }
 
 // CopySection represents a category of buttons
 type CopySection struct {
+	ID             string       `json:"id,omitempty"`
 	SectionName    string       `json:"sectionName"`
 	SectionButtons []CopyButton `json:"sectionButtons"`
 }
 
-// FavoriteButton represents a favorited button with references
+// FavoriteButton references a favorited snippet by SnippetID. The remaining
+// fields are derived from that snippet for display and for older clients.
 type FavoriteButton struct {
+	SnippetID  string `json:"snippetId,omitempty"`
 	ButtonName string `json:"buttonName"`
 	PasteValue string `json:"pasteValue"`
 	SectionID  int    `json:"sectionId"`
@@ -40,6 +45,23 @@ type UserDataPayload struct {
 	Sections  []CopySection    `json:"sections"`
 	Favorites []FavoriteButton `json:"favorites"`
 	UpdatedAt time.Time        `json:"updatedAt,omitempty"`
+	Revision  int64            `json:"revision"`
+}
+
+// SyncBase is the server state a client last synced with.
+type SyncBase struct {
+	Sections  []CopySection    `json:"sections"`
+	Favorites []FavoriteButton `json:"favorites"`
+}
+
+// PutDataRequest saves a client's full copy. BaseRevision is the revision the
+// client last synced with (0 when it never has); web before 2.2 and Android before 1.2 omit it.
+// Base is that revision's content, needed to merge when the server moved on.
+type PutDataRequest struct {
+	Sections     []CopySection    `json:"sections"`
+	Favorites    []FavoriteButton `json:"favorites"`
+	BaseRevision *int64           `json:"baseRevision"`
+	Base         *SyncBase        `json:"base"`
 }
 
 // RegisterRequest payload for creating an account

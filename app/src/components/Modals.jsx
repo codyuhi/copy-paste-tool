@@ -207,7 +207,7 @@ const Modals = ({
       // Keep legacy format structure (array of stringified section objects)
       return JSON.stringify({
         sectionName: sec.sectionName,
-        sectionButtons: sec.sectionButtons
+        sectionButtons: sec.sectionButtons.map(({ buttonName, pasteValue }) => ({ buttonName, pasteValue }))
       });
     });
 

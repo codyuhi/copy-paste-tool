@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/codyuhi/copy-paste-tool/backend/internal/snippets"
 	_ "modernc.org/sqlite"
 )
 
@@ -72,6 +73,74 @@ func runMigrations(db *sql.DB) error {
 		return err
 	}
 
+	if err := addRevisionColumn(db); err != nil {
+		return err
+	}
+	if err := assignSnippetIDs(db); err != nil {
+		return err
+	}
+
 	log.Println("Database migrations applied successfully")
+	return nil
+}
+
+// addRevisionColumn adds user_data.revision, which counts saves so that stale
+// clients can be detected.
+func addRevisionColumn(db *sql.DB) error {
+	var n int
+	if err := db.QueryRow("SELECT COUNT(*) FROM pragma_table_info('user_data') WHERE name = 'revision'").Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+	_, err := db.Exec("ALTER TABLE user_data ADD COLUMN revision INTEGER NOT NULL DEFAULT 1")
+	return err
+}
+
+// assignSnippetIDs gives stable IDs to data stored before they existed and links
+// favorites to their snippet. It changes nothing once every row has been done.
+func assignSnippetIDs(db *sql.DB) error {
+	type row struct{ userID, sections, favorites string }
+	rows, err := db.Query("SELECT user_id, sections_json, favorites_json FROM user_data")
+	if err != nil {
+		return err
+	}
+	var all []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.userID, &r.sections, &r.favorites); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		all = append(all, r)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	for _, r := range all {
+		before, err := snippets.Decode(r.sections, r.favorites)
+		if err != nil {
+			log.Printf("migration: user %s has unreadable data, left untouched: %v", r.userID, err)
+			continue
+		}
+		after := snippets.Normalize(before)
+		sections, favorites, err := snippets.Encode(after)
+		if err != nil {
+			return err
+		}
+		if sections == r.sections && favorites == r.favorites {
+			continue
+		}
+		if _, err := db.Exec("UPDATE user_data SET sections_json = ?, favorites_json = ? WHERE user_id = ?", sections, favorites, r.userID); err != nil {
+			return err
+		}
+		log.Printf("migration: assigned snippet IDs for user %s (sections %d -> %d, snippets %d -> %d, favorites %d -> %d)",
+			r.userID, len(before.Sections), len(after.Sections), before.SnippetCount(), after.SnippetCount(), len(before.Favorites), len(after.Favorites))
+	}
 	return nil
 }

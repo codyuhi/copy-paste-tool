@@ -144,6 +144,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as CopyPasteApplication).container.copyPasteRepository.syncOnOpen()
+    }
+
     // Lihim content lives only in memory and is dropped as soon as the app leaves the screen.
     override fun onStop() {
         super.onStop()

@@ -285,15 +285,13 @@ const MainContent = ({
                       No buttons created for this section yet
                     </div>
                   ) : (
-                    sec.matchedButtons.map((btn, btnIdx) => {
-                      const originalBtnIdx = sec.sectionButtons.findIndex(
-                        b => b.buttonName === btn.buttonName && b.pasteValue === btn.pasteValue
-                      );
-                      const coords = { 
-                        sectionIdx: sec.originalIndex, 
-                        buttonIdx: originalBtnIdx !== -1 ? originalBtnIdx : btnIdx 
+                    sec.matchedButtons.map((btn) => {
+                      const coords = {
+                        id: btn.id,
+                        sectionIdx: sec.originalIndex,
+                        buttonIdx: sec.sectionButtons.findIndex((b) => b.id === btn.id)
                       };
-                      const key = `${sec.originalIndex}-${coords.buttonIdx}`;
+                      const key = btn.id;
                       const isCopied = copiedKey === key;
                       const currentFlatIdx = runningFlatCounter++;
                       const isKeyboardSelected = keyboardNavIndex === currentFlatIdx;
