@@ -15,7 +15,7 @@
   - `internal/history`: trash and earlier versions (`history` table) with a 7-day expiry.
   - `internal/lihim`: AES-256-GCM sealing for the lihim snippet set (`lihim_data` table, user id bound as AAD). Key from `LIHIM_KEY`; admins from `ADMIN_USERNAMES` (comma separated). Both come from Vault `secret/copy-paste-tool/lihim`. Without a key, or for non-admins, every `/api/lihim/*` request is a 404.
 - **Web Frontend (`/app`)**: React SPA + Vite, Cedar design tokens in `index.css`, offline `localStorage` helper (`storage.js`) and REST sync client (`api.js`). Served by Go backend runner.
-- **Android Client (`/android`)**: Native Kotlin + Jetpack Compose + Material 3 themed with Cedar (`cedar-design-system`), Room DB offline cache (`copypaste.db`), WorkManager background sync, OkHttp with Sablier cold-start wake handling, 1-tap copy to system clipboard with tactile haptic feedback, Quick Settings tile (`CopyPasteTileService`), Android Share Target (`ACTION_SEND`), and Galaxy Z Fold content-first adaptive layout (≥85% width to main content).
+- **Android Client (`/android`)**: Native Kotlin + Jetpack Compose + Material 3 themed with Cedar (`cedar-design-system`), Room DB offline cache (`copypaste.db`), WorkManager background sync, OkHttp with Sablier cold-start wake handling, 1-tap copy to system clipboard with tactile haptic feedback, Quick Settings tile (`CopyPasteTileService`), home screen widget (`widget/`, Glance), Android Share Target (`ACTION_SEND`), and Galaxy Z Fold content-first adaptive layout (≥85% width to main content).
 
 ## Golden Rules
 1. **Zero CGO**: only `modernc.org/sqlite`; builder image `golang:alpine`.
@@ -57,6 +57,12 @@
 - Never put the Android usage state in the `settings` DataStore: that one is backed up, and two phones with the same device ID would overwrite each other's totals.
 - Both lists join usage with the current library, so deleted snippets drop out and a restored one gets its count back.
 - Search order is the same on both clients (`searchSections`): matches in a name first, then by copies, then by last copy.
+
+## Android home screen widget
+- It lists favorites by name only, because a home screen is seen by others. A tap copies in the background (`CopyAction`). Snippets with fields or errors open `SnippetPromptActivity`, a dialog without the rest of the app.
+- It reads `CopyPasteRepository.storedSnippets` (Room). Never give it `favorites` or `sectionsWithButtons`: those switch to lihim while it is open.
+- The row itself says "Copied". Don't use a toast: Android hides background toasts from apps without the notification permission.
+- Redrawn when favorites, their text or the theme change (`FavoritesWidget.keepUpdated`). Widget copies count as usage and never contact the server.
 
 ## Lihim
 - Admins open it by tapping the header title 5 times within 2.5s (web and Android); tap 5 times again or use Exit to leave.

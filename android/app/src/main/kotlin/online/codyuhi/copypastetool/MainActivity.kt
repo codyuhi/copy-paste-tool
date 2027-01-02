@@ -127,6 +127,7 @@ class MainActivity : ComponentActivity() {
                     },
                     sharedTextIntent = sharedText,
                     deepLinkRoute = deepLinkRoute,
+                    onDeepLinkHandled = { deepLinkRoute = null },
                     hasLocalNetworkAccess = lanGranted,
                     isLihim = isLihim,
                     onLihimGesture = {

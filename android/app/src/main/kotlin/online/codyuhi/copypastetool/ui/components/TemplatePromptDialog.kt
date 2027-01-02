@@ -169,6 +169,20 @@ fun TemplatePromptDialog(
     )
 }
 
+@Composable
+fun TemplateErrorDialog(snippetName: String, error: String, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text("Can't copy \"$snippetName\"", style = MaterialTheme.typography.titleLarge, color = Cedar.colors.ink)
+        },
+        text = { Text(error, style = MaterialTheme.typography.bodyMedium, color = Cedar.colors.ink2) },
+        confirmButton = { CedarButton(text = "OK", onClick = onDismiss) },
+        containerColor = Cedar.colors.surface,
+        shape = MaterialTheme.shapes.medium
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ChoiceField(label: String, value: String, choices: List<String>, onSelect: (String) -> Unit) {

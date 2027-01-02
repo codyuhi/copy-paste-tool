@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shown in the widget picker. The widget itself is drawn by FavoritesWidget. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_preview_background"
+    android:orientation="vertical"
+    android:paddingHorizontal="8dp"
+    android:paddingVertical="6dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="6dp"
+        android:text="@string/widget_preview_title"
+        android:textColor="@color/widget_ink"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_margin="2dp"
+        android:background="@drawable/widget_preview_row"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="12dp"
+        android:text="@string/widget_preview_1"
+        android:textColor="@color/widget_ink"
+        android:textSize="14sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_margin="2dp"
+        android:background="@drawable/widget_preview_row"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="12dp"
+        android:text="@string/widget_preview_2"
+        android:textColor="@color/widget_ink"
+        android:textSize="14sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:layout_margin="2dp"
+        android:background="@drawable/widget_preview_row"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="12dp"
+        android:text="@string/widget_preview_3"
+        android:textColor="@color/widget_ink"
+        android:textSize="14sp" />
+</LinearLayout>

@@ -65,5 +65,27 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+
+        <!-- Home screen widget: copies favorites without opening the app -->
+        <receiver
+            android:name=".widget.FavoritesWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/favorites_widget" />
+        </receiver>
+
+        <!-- The fill-in prompt for snippets with placeholders, over the home screen -->
+        <activity
+            android:name=".widget.SnippetPromptActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/Theme.CopyPasteTool.Prompt" />
     </application>
 </manifest>

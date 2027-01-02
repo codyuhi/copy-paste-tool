@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -264,15 +263,6 @@ fun SnippetCard(
     }
 
     templateError?.let { error ->
-        AlertDialog(
-            onDismissRequest = { templateError = null },
-            title = {
-                Text("Can't copy \"${button.buttonName}\"", style = MaterialTheme.typography.titleLarge, color = Cedar.colors.ink)
-            },
-            text = { Text(error, style = MaterialTheme.typography.bodyMedium, color = Cedar.colors.ink2) },
-            confirmButton = { CedarButton(text = "OK", onClick = { templateError = null }) },
-            containerColor = Cedar.colors.surface,
-            shape = MaterialTheme.shapes.medium
-        )
+        TemplateErrorDialog(snippetName = button.buttonName, error = error, onDismiss = { templateError = null })
     }
 }

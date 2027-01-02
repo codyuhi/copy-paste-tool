@@ -26,6 +26,7 @@ import online.codyuhi.copypastetool.data.sync.ApiSyncRemote
 import online.codyuhi.copypastetool.data.sync.SyncEngine
 import online.codyuhi.copypastetool.data.sync.SyncHttpException
 import online.codyuhi.copypastetool.data.sync.SyncStore
+import online.codyuhi.copypastetool.domain.NamedText
 import retrofit2.Response
 import java.io.IOException
 import java.util.UUID
@@ -34,6 +35,9 @@ data class SectionWithButtons(
     val section: SectionEntity,
     val buttons: List<ButtonEntity>
 )
+
+/** [all] is what a snippet can insert, in the order the app looks names up. */
+data class StoredSnippets(val favorites: List<ButtonEntity>, val all: List<NamedText>)
 
 sealed interface SyncStatus {
     object Idle : SyncStatus
@@ -86,13 +90,30 @@ class CopyPasteRepository(
             if (lihim) lihimStore.favorites(hidden) else room
         }
 
+    /**
+     * The saved library, also while lihim is open. The home screen widget reads this,
+     * and it must never be given [sectionsWithButtons] or [favorites].
+     */
+    val storedSnippets: Flow<StoredSnippets> =
+        combine(roomSectionsWithButtons, copyPasteDao.observeFavorites()) { sections, favorites ->
+            StoredSnippets(
+                favorites = favorites,
+                all = sections.flatMap { s -> s.buttons.map { NamedText(it.buttonName, it.pasteValue) } }
+            )
+        }
+
     /** Copies per snippet ID, from all devices. Nothing copied in lihim is counted. */
     val usage: Flow<Map<String, Usage>> = usageStore.totals
 
     /** Counts a copy. It is sent along with the next sync that contacts the server. */
     fun recordCopy(snippetUid: String) {
         if (_isLihim.value || snippetUid.isEmpty()) return
-        scope.launch { usageStore.update { it.recorded(snippetUid, System.currentTimeMillis()) } }
+        scope.launch { recordStoredCopy(snippetUid) }
+    }
+
+    /** Counts a copy of one of the [storedSnippets]. */
+    suspend fun recordStoredCopy(snippetUid: String) {
+        if (snippetUid.isNotEmpty()) usageStore.update { it.recorded(snippetUid, System.currentTimeMillis()) }
     }
 
     /** Forgets all usage on every device. Without an account there is only this one. */

@@ -25,7 +25,7 @@
 | App Launcher Shortcuts | 2 | S | `v1` | Static launcher shortcuts on app icon long-press: "Favorites", "New Snippet", "Search". |
 | Cedar Design System & Theme Toggle | 3 | S | `v1` | Full Cedar typography (Source Serif 4, Inter, JetBrains Mono) and Spruce/Ecru palette with in-app light/dark toggle persisted in DataStore. |
 | Foldable Content-First Adaptive Layout | 3 | S | `v1` | Slim 72dp icon rail on Fold unfolded (752dp) dedicating ≥85% width to expansive 2-column card grid; bottom nav on cover/S26+. |
-| Home Screen Glance Widget | 2 | M | `later` | Glance Compose home screen widget for 1-tap snippet copying directly from the home screen. |
+| Home Screen Glance Widget | 2 | M | `done` (1.6.0) | Glance Compose home screen widget for 1-tap snippet copying directly from the home screen. |
 | BiometricPrompt App Lock | 1 | S | `later` | Optional fingerprint/face biometric lock for sensitive sections (passwords, auth tokens). |
 | Camera / OCR Text Scanning | 1 | M | `later` | Scan text from physical paper, labels, or whiteboards into a new snippet via CameraX and ML Kit. |
 | Background Clipboard Monitoring Service | 0 | L | `no` | Modern Android restricts background clipboard access; accessibility workarounds drain battery and create security risks. |
@@ -42,7 +42,6 @@
 8. **Foldable Content-First Adaptive Layout** — Tuned for Galaxy Z Fold 8 Ultra: Compact (360dp cover, S26+) uses bottom navigation bar; Medium (752dp unfolded) uses a slim 72dp icon rail dedicating ~680dp (≥85%) to an expansive fluid multi-column snippet grid.
 
 ## Deferred (file tickets)
-- **Home Screen Glance Widget**: Glance Compose widget displaying favorite snippets with direct 1-tap copy action on the Android home screen.
 - **BiometricPrompt App Lock**: Optional biometric lock for sensitive snippets or password categories.
 - **Camera OCR Text Extraction**: CameraX scanning to convert document photos into text snippets.
 

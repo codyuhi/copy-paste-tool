@@ -74,6 +74,7 @@ fun AppScaffold(
     onToggleTheme: () -> Unit,
     sharedTextIntent: String?,
     deepLinkRoute: String?,
+    onDeepLinkHandled: () -> Unit,
     hasLocalNetworkAccess: Boolean,
     onRequestLocalNetwork: () -> Unit,
     isLihim: Boolean,
@@ -103,6 +104,8 @@ fun AppScaffold(
             "search" -> currentDestination = NavDestination.Snippets
             "new_snippet" -> currentDestination = NavDestination.Snippets
         }
+        // Otherwise opening the same link again would do nothing.
+        if (deepLinkRoute != null) onDeepLinkHandled()
     }
 
     // Handle incoming shared text

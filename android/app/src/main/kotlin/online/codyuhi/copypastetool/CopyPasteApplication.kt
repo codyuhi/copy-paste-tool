@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import online.codyuhi.copypastetool.data.sync.SyncWorker
 import online.codyuhi.copypastetool.di.AppContainer
+import online.codyuhi.copypastetool.widget.FavoritesWidget
 
 class CopyPasteApplication : Application() {
 
@@ -20,6 +21,10 @@ class CopyPasteApplication : Application() {
 
         CoroutineScope(Dispatchers.IO).launch {
             container.copyPasteRepository.seedDefaultsIfEmpty()
+        }
+
+        CoroutineScope(Dispatchers.Default).launch {
+            FavoritesWidget.keepUpdated(this@CopyPasteApplication)
         }
     }
 }
