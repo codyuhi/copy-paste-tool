@@ -7,6 +7,7 @@ import Modals from './components/Modals';
 import TemplateModal from './components/TemplateModal';
 import AuthView from './components/AuthView';
 import { createSync } from './utils/sync';
+import { createUsage, mostUsedSnippets, recentSnippets, searchSections } from './utils/usage';
 import { findSnippet, linkFavorites, newId, withIds } from './utils/snippets';
 import { getAuthToken, getStoredUser, apiGetMe, apiLogout, apiFetchLihimData, apiSaveLihimData, apiFetchTrash, apiFetchVersions, apiRestoreItem, apiDeleteItem, apiEmptyTrash } from './utils/api';
 import { parseTemplate, renderTemplate } from './utils/templates';
@@ -51,7 +52,7 @@ function App() {
   const toastTimeoutRef = useRef(null);
 
   // Template Prompt State (COPY-4)
-  const [templatePrompt, setTemplatePrompt] = useState(null); // { name, template }
+  const [templatePrompt, setTemplatePrompt] = useState(null); // { name, template, usageId }
 
   // Keyboard Navigation & Hotkeys State (COPY-5)
   const [keyboardNavIndex, setKeyboardNavIndex] = useState(-1);
@@ -79,6 +80,12 @@ function App() {
     }
   }, []);
 
+  // Copies per snippet ID, from all devices. Nothing in the lihim view is counted.
+  const [usage, setUsage] = useState(() => new Map());
+  const [usageSync] = useState(() => createUsage({ onChange: setUsage }));
+  const recent = useMemo(() => recentSnippets(sections, usage), [sections, usage]);
+  const mostUsed = useMemo(() => mostUsedSnippets(sections, usage), [sections, usage]);
+
   // The regular library. It keeps syncing behind the lihim view without showing.
   const [librarySync] = useState(() => createSync({
     onChange: (data) => {
@@ -88,7 +95,9 @@ function App() {
     },
     onStatus: (status) => {
       if (!lihimRef.current) showSyncStatus(status);
-    }
+    },
+    // Usage only travels when the server is awake anyway.
+    onContact: () => usageSync.sync()
   }));
 
   // Show an edit, store it locally and send it to the server
@@ -118,6 +127,7 @@ function App() {
     const local = librarySync.load(getStoredUser());
     setSections(local.sections);
     setFavorites(local.favorites);
+    usageSync.load(getStoredUser());
 
     const initAuthAndSync = async () => {
       if (!getAuthToken()) return;
@@ -131,7 +141,7 @@ function App() {
     };
 
     initAuthAndSync();
-  }, [librarySync]);
+  }, [librarySync, usageSync]);
 
   const sectionsRef = useRef(sections);
   sectionsRef.current = sections;
@@ -198,30 +208,10 @@ function App() {
   }, []);
 
   // Flattened searchable snippets for keyboard navigation (COPY-5)
-  const flattenedButtons = useMemo(() => {
-    const query = searchQuery.toLowerCase().trim();
-    const results = [];
-    sections.forEach((sec, secIdx) => {
-      const matchedButtons = !query
-        ? sec.sectionButtons
-        : sec.sectionButtons.filter(btn =>
-            btn.buttonName.toLowerCase().includes(query) ||
-            btn.pasteValue.toLowerCase().includes(query)
-          );
-      const sectionNameMatches = sec.sectionName.toLowerCase().includes(query);
-      if (sectionNameMatches || matchedButtons.length > 0) {
-        const btns = matchedButtons.length > 0 ? matchedButtons : sec.sectionButtons;
-        btns.forEach((btn) => {
-          results.push({
-            ...btn,
-            sectionIdx: secIdx,
-            buttonIdx: sec.sectionButtons.findIndex((b) => b.id === btn.id)
-          });
-        });
-      }
-    });
-    return results;
-  }, [sections, searchQuery]);
+  const flattenedButtons = useMemo(
+    () => searchSections(sections, searchQuery, usage).flatMap((sec) => sec.matchedButtons),
+    [sections, searchQuery, usage]
+  );
 
   // Reset keyboard navigation index when search query changes
   useEffect(() => {
@@ -229,7 +219,7 @@ function App() {
   }, [searchQuery]);
 
   // Low-level Clipboard Copy execution
-  const performCopy = async (name, value) => {
+  const performCopy = async (name, value, usageId) => {
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(value);
@@ -245,6 +235,7 @@ function App() {
         document.body.removeChild(textarea);
       }
       showToast(`Copied "${name}" text data to clipboard!`);
+      if (usageId) usageSync.record(usageId);
     } catch (err) {
       console.error('Failed to copy to clipboard:', err);
       showToast('Failed to copy text.');
@@ -252,7 +243,9 @@ function App() {
   };
 
   // Copy a snippet, first asking for values if it has fields to fill in (COPY-4, COPY-9)
-  const handleCopy = async (name, value) => {
+  // Accepts a snippet or a favorite.
+  const handleCopy = async ({ id, snippetId, buttonName: name, pasteValue: value }) => {
+    const usageId = lihimRef.current ? null : (snippetId ?? id);
     let template;
     try {
       template = parseTemplate(value, sections.flatMap((s) => s.sectionButtons));
@@ -261,17 +254,17 @@ function App() {
       return;
     }
     if (template.fields.length > 0) {
-      setTemplatePrompt({ name, template });
+      setTemplatePrompt({ name, template, usageId });
       return;
     }
-    await performCopy(name, renderTemplate(template));
+    await performCopy(name, renderTemplate(template), usageId);
   };
 
   // Confirm and copy interpolated template (COPY-4)
   const handleConfirmTemplate = async (interpolatedText) => {
-    const name = templatePrompt?.name || 'Snippet';
+    const { name, usageId } = templatePrompt;
     setTemplatePrompt(null);
-    await performCopy(name, interpolatedText);
+    await performCopy(name, interpolatedText, usageId);
   };
 
   // Global Keyboard Shortcuts (COPY-5)
@@ -315,7 +308,7 @@ function App() {
         const favIdx = parseInt(e.key, 10) - 1;
         if (favorites[favIdx]) {
           e.preventDefault();
-          handleCopy(favorites[favIdx].buttonName, favorites[favIdx].pasteValue);
+          handleCopy(favorites[favIdx]);
         }
         return;
       }
@@ -352,12 +345,12 @@ function App() {
               ? keyboardNavIndex
               : 0;
             const target = flattenedButtons[targetIdx];
-            handleCopy(target.buttonName, target.pasteValue);
+            handleCopy(target);
           }
         } else if (!isInputActive && keyboardNavIndex >= 0 && keyboardNavIndex < flattenedButtons.length) {
           e.preventDefault();
           const target = flattenedButtons[keyboardNavIndex];
-          handleCopy(target.buttonName, target.pasteValue);
+          handleCopy(target);
         }
         return;
       }
@@ -539,10 +532,21 @@ function App() {
     emptyTrash: () => apiEmptyTrash(lihimRef.current)
   };
 
+  const handleClearUsage = async () => {
+    if (!confirm('Clear the Recent and Most used lists on all your devices? Your snippets and favorites are kept.')) return;
+    try {
+      await usageSync.clear();
+      showToast('Cleared usage data');
+    } catch (err) {
+      showToast(`Usage data was not cleared. ${err.message}`, true);
+    }
+  };
+
   // Auth Success Handler
   const handleAuthSuccess = async (newUser) => {
     setUser(newUser);
     const local = librarySync.signIn(newUser);
+    usageSync.load(newUser);
     setSections(local.sections);
     setFavorites(local.favorites);
     try {
@@ -598,6 +602,7 @@ function App() {
     if (lihimRef.current) switchView(false);
     await apiLogout();
     librarySync.signOut();
+    usageSync.load(null);
     setUser(null);
     setSyncStatus('idle');
     showToast('Signed out successfully');
@@ -632,7 +637,9 @@ function App() {
     if (action === 'favorite') {
       handleAddFavorite(data);
     } else if (action === 'edit') {
-      setActiveButtonCoords(data);
+      const found = findSnippet(sections, data.id);
+      if (!found) return;
+      setActiveButtonCoords({ id: data.id, sectionIdx: found.sectionIdx, buttonIdx: found.buttonIdx });
       setActiveModal('button-edit');
     } else if (action === 'history') {
       const found = findSnippet(sections, data.id);
@@ -781,6 +788,7 @@ function App() {
       {/* Central Content Panel */}
       <MainContent 
         sections={sections}
+        usage={usage}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         onCopy={handleCopy}
@@ -796,7 +804,12 @@ function App() {
 
       {/* Favorites Sidebar */}
       <FavoritesPane 
+        key={isLihim ? 'lihim' : 'regular'}
         favorites={favorites}
+        recent={recent}
+        mostUsed={mostUsed}
+        usage={usage}
+        showUsage={!isLihim}
         onCopy={handleCopy}
         onContextMenu={handleContextMenuTrigger}
         onRemoveFavorite={handleRemoveFavorite}
@@ -887,6 +900,7 @@ function App() {
         onReorderSections={handleReorderSections}
         onImportData={handleImportData}
         onClearAll={handleClearAll}
+        onClearUsage={isLihim ? null : handleClearUsage}
         onOpenTrash={() => setActiveModal('trash')}
         history={history}
         keepDrafts={!isLihim}

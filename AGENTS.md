@@ -11,7 +11,7 @@
 - **Backend (`/backend`)**: Go, Chi router, pure-Go SQLite (`modernc.org/sqlite`, single connection WAL). DB at `/app/data/copypaste.db`.
   - `internal/auth`: bcrypt password hashing, JWT Bearer token generation and context extraction.
   - `internal/database`: SQLite initialization and schema migration for `users` and `user_data`.
-  - `internal/handlers`: REST API endpoints for `/api/auth/register`, `/api/auth/login`, `/api/auth/me`, `/api/auth/logout`, `/api/data` (GET/PUT), `/api/lihim/data` (GET/PUT), and `/healthz`.
+  - `internal/handlers`: REST API endpoints for `/api/auth/register`, `/api/auth/login`, `/api/auth/me`, `/api/auth/logout`, `/api/data` (GET/PUT), `/api/lihim/data` (GET/PUT), `/api/usage` (PUT/DELETE), and `/healthz`.
   - `internal/history`: trash and earlier versions (`history` table) with a 7-day expiry.
   - `internal/lihim`: AES-256-GCM sealing for the lihim snippet set (`lihim_data` table, user id bound as AAD). Key from `LIHIM_KEY`; admins from `ADMIN_USERNAMES` (comma separated). Both come from Vault `secret/copy-paste-tool/lihim`. Without a key, or for non-admins, every `/api/lihim/*` request is a 404.
 - **Web Frontend (`/app`)**: React SPA + Vite, Cedar design tokens in `index.css`, offline `localStorage` helper (`storage.js`) and REST sync client (`api.js`). Served by Go backend runner.
@@ -47,8 +47,17 @@
 - A default or first choice wins over the last value used. Only plain `{{name}}` fields are prefilled from memory (`cpt_template_vars` on the web, `template_values` in DataStore).
 - Snippets are found by exact name (the first match wins) within the current view, so lihim snippets can't be inserted from the regular view or the other way round.
 
+## Usage (Recent and Most used)
+- Every copy is counted per snippet ID. Each device keeps its own running totals (`cpt_usage` on the web, the `usage` DataStore on Android) and sends them whole with `PUT /api/usage`, so a retry counts nothing twice. The server adds the devices up.
+- Usage is sent only right after a library sync that contacted the server. A copy must never cause a request itself, because that would wake the backend.
+- `DELETE /api/usage` clears all devices and raises the epoch. Uploads with an older epoch are ignored.
+- Never put the Android usage state in the `settings` DataStore: that one is backed up, and two phones with the same device ID would overwrite each other's totals.
+- Both lists join usage with the current library, so deleted snippets drop out and a restored one gets its count back.
+- Search order is the same on both clients (`searchSections`): matches in a name first, then by copies, then by last copy.
+
 ## Lihim
 - Admins open it by tapping the header title 5 times within 2.5s (web and Android); tap 5 times again or use Exit to leave.
+- Copies in the lihim view are not counted, and the usage lists are hidden there.
 - Values entered in a placeholder prompt and unfinished "Add Button" drafts are not stored in the lihim view either.
 - The lihim view shows only lihim sections/favorites. Decrypted data lives in memory only: never `localStorage` (web) or Room (Android). The lihim trash and history are sealed the same way and follow the same rule. Android drops it in `onStop`; the web drops it on refresh, exit, or sign out.
 

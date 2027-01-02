@@ -209,3 +209,13 @@ export const apiFetchVersions = async (lihim, snippetId) =>
 export const apiRestoreItem = (lihim, id) => historyRequest(lihim, 'POST', `/history/${id}/restore`);
 export const apiDeleteItem = (lihim, id) => historyRequest(lihim, 'DELETE', `/history/${id}`);
 export const apiEmptyTrash = (lihim) => historyRequest(lihim, 'DELETE', '/trash');
+
+// Copy counts (see usage.js).
+const usageRequest = async (method, body) => {
+  const res = await fetch(`${API_BASE}/usage`, { method, headers: authHeaders(), body: body && JSON.stringify(body) });
+  if (!res.ok) throw new Error('The server could not be reached.');
+  return await res.json();
+};
+
+export const apiSendUsage = (payload) => usageRequest('PUT', payload);
+export const apiClearUsage = () => usageRequest('DELETE');

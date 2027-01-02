@@ -308,6 +308,7 @@ fun AppScaffold(
                             FavoritesScreen(
                                 state = favoritesUiState,
                                 onSearchChange = favoritesViewModel::onSearchQueryChange,
+                                onSelectList = favoritesViewModel::onSelectList,
                                 onCopy = favoritesViewModel::onSnippetCopied,
                                 onToggleFavorite = favoritesViewModel::toggleFavorite,
                                 onUpdateSnippet = favoritesViewModel::updateSnippet,
@@ -336,6 +337,7 @@ fun AppScaffold(
                                 onLogout = settingsViewModel::logout,
                                 onSyncNow = settingsViewModel::syncNow,
                                 onOpenTrash = historyViewModel::openTrash,
+                                onClearUsage = if (isLihim) null else settingsViewModel::clearUsage,
                                 onClearMessages = settingsViewModel::clearMessages,
                                 modifier = Modifier.fillMaxSize()
                             )

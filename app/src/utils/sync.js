@@ -7,9 +7,10 @@ import { withIds, sameLibrary } from './snippets';
  *
  * `base` is the server state this tab last synced with. Local data that differs
  * from it has unsaved edits, which are sent together with the base so the server
- * can merge them with changes from other devices.
+ * can merge them with changes from other devices. `onContact` is called after every
+ * successful exchange.
  */
-export const createSync = ({ onChange, onStatus }) => {
+export const createSync = ({ onChange, onStatus, onContact }) => {
   let data = { sections: [], favorites: [] };
   let base = null; // { userId, revision, sections, favorites }
   let userId = null;
@@ -116,6 +117,7 @@ export const createSync = ({ onChange, onStatus }) => {
             if (!getAuthToken() || !userId) return;
             await syncOnce();
           } while (rerun && isDirty());
+          onContact?.();
         } finally {
           running = null;
         }

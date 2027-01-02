@@ -6,6 +6,8 @@ import online.codyuhi.copypastetool.data.model.HistoryItems
 import online.codyuhi.copypastetool.data.model.LoginRequest
 import online.codyuhi.copypastetool.data.model.PutDataRequest
 import online.codyuhi.copypastetool.data.model.RegisterRequest
+import online.codyuhi.copypastetool.data.model.UsageTotals
+import online.codyuhi.copypastetool.data.model.UsageUpload
 import online.codyuhi.copypastetool.data.model.User
 import online.codyuhi.copypastetool.data.model.UserDataPayload
 import retrofit2.Response
@@ -38,6 +40,12 @@ interface CopyPasteApi {
         @Header("Authorization") auth: String,
         @Body req: PutDataRequest
     ): Response<UserDataPayload>
+
+    @PUT("api/usage")
+    suspend fun putUsage(@Header("Authorization") auth: String, @Body req: UsageUpload): Response<UsageTotals>
+
+    @DELETE("api/usage")
+    suspend fun clearUsage(@Header("Authorization") auth: String): Response<UsageTotals>
 
     // Admin-only; anyone else gets a 404.
     @GET("api/lihim/data")

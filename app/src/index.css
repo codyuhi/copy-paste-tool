@@ -516,6 +516,66 @@ button, a, input, textarea {
   text-overflow: ellipsis;
 }
 
+.pane-tabs {
+  display: flex;
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-primary);
+}
+
+.pane-tab {
+  flex: 1;
+  padding: 8px 4px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pane-tab:hover {
+  color: var(--text-primary);
+}
+
+.pane-tab[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent-text) 16%, transparent);
+  color: var(--accent-text);
+}
+
+.usage-item {
+  flex: none;
+}
+
+.usage-item-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.usage-item-head .fav-item-name {
+  margin-bottom: 0;
+}
+
+.usage-item-head .template-indicator-pill {
+  margin-left: 0;
+}
+
+.usage-count {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
 .fav-item-remove-btn {
   background: transparent;
   border: 1px solid transparent;

@@ -10,10 +10,18 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import online.codyuhi.copypastetool.data.db.ButtonEntity
 import online.codyuhi.copypastetool.data.db.SectionEntity
+import online.codyuhi.copypastetool.data.model.Usage
 import online.codyuhi.copypastetool.data.repository.CopyPasteRepository
+import online.codyuhi.copypastetool.domain.mostUsedSnippets
+import online.codyuhi.copypastetool.domain.recentSnippets
+
+enum class QuickList(val title: String) { Favorites("Favorites"), Recent("Recent"), MostUsed("Most used") }
 
 data class FavoritesUiState(
-    val favorites: List<ButtonEntity> = emptyList(),
+    val snippets: List<ButtonEntity> = emptyList(),
+    /** Null in lihim, where usage is not recorded and only favorites are listed. */
+    val selectedList: QuickList? = QuickList.Favorites,
+    val usage: Map<String, Usage> = emptyMap(),
     val allSections: List<SectionEntity> = emptyList(),
     val searchQuery: String = "",
     val toastMessage: String? = null,
@@ -26,24 +34,41 @@ class FavoritesViewModel(
     private val _searchQuery = MutableStateFlow("")
     private val _toastMessage = MutableStateFlow<String?>(null)
 
-    val uiState: StateFlow<FavoritesUiState> = combine(
+    private val _selectedList = MutableStateFlow(QuickList.Favorites)
+
+    private data class Lists(
+        val selected: QuickList?,
+        val snippets: List<ButtonEntity>,
+        val sections: List<SectionEntity>,
+        val usage: Map<String, Usage>,
+    )
+
+    private val lists = combine(
         repository.favorites,
         repository.sectionsWithButtons,
-        _searchQuery,
-        _toastMessage
-    ) { favorites, sections, query, toast ->
-        val filtered = if (query.isBlank()) {
-            favorites
-        } else {
-            favorites.filter {
-                it.buttonName.contains(query, ignoreCase = true) ||
-                    it.pasteValue.contains(query, ignoreCase = true)
-            }
+        repository.usage,
+        _selectedList,
+        repository.isLihim
+    ) { favorites, sections, usage, selected, lihim ->
+        val all = sections.flatMap { it.buttons }
+        val snippets = when (selected.takeUnless { lihim }) {
+            QuickList.Recent -> recentSnippets(all, usage)
+            QuickList.MostUsed -> mostUsedSnippets(all, usage)
+            else -> favorites
         }
+        Lists(selected.takeUnless { lihim }, snippets, sections.map { it.section }, usage)
+    }
 
+    val uiState: StateFlow<FavoritesUiState> = combine(lists, _searchQuery, _toastMessage) { lists, query, toast ->
         FavoritesUiState(
-            favorites = filtered,
-            allSections = sections.map { it.section },
+            snippets = lists.snippets.filter {
+                query.isBlank() ||
+                    it.buttonName.contains(query, ignoreCase = true) ||
+                    it.pasteValue.contains(query, ignoreCase = true)
+            },
+            selectedList = lists.selected,
+            usage = lists.usage,
+            allSections = lists.sections,
             searchQuery = query,
             toastMessage = toast
         )
@@ -53,12 +78,17 @@ class FavoritesViewModel(
         initialValue = FavoritesUiState()
     )
 
+    fun onSelectList(list: QuickList) {
+        _selectedList.value = list
+    }
+
     fun onSearchQueryChange(query: String) {
         _searchQuery.value = query
     }
 
-    fun onSnippetCopied(name: String) {
-        _toastMessage.value = "Copied \"$name\" to clipboard"
+    fun onSnippetCopied(button: ButtonEntity) {
+        repository.recordCopy(button.uid)
+        _toastMessage.value = "Copied \"${button.buttonName}\" to clipboard"
     }
 
     fun clearToast() {

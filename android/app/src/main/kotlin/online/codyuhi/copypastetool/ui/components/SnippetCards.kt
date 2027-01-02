@@ -55,12 +55,13 @@ import online.codyuhi.copypastetool.ui.theme.MonoSmall
 @Composable
 fun SnippetCard(
     button: ButtonEntity,
-    onCopy: (String) -> Unit,
+    onCopy: (ButtonEntity) -> Unit,
     onToggleFavorite: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
     onHistory: (() -> Unit)? = null,
+    copyCount: Long? = null,
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -75,7 +76,7 @@ fun SnippetCard(
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText(button.buttonName, text))
         isCopied = true
-        onCopy(button.buttonName)
+        onCopy(button)
     }
 
     LaunchedEffect(isCopied) {
@@ -154,6 +155,10 @@ fun SnippetCard(
                     if (TemplateHelper.hasPlaceholders(button.pasteValue)) {
                         Spacer(modifier = Modifier.width(6.dp))
                         CedarBadge(text = "{…}")
+                    }
+                    if (copyCount != null) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        CedarBadge(text = "$copyCount×")
                     }
                 }
                 Spacer(modifier = Modifier.height(2.dp))

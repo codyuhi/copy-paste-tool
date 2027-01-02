@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { hasPlaceholders } from '../utils/templates';
+import { searchSections } from '../utils/usage';
 
 const SnippetCardItem = ({
   btn,
@@ -84,6 +85,7 @@ const SnippetCardItem = ({
 
 const MainContent = ({ 
   sections, 
+  usage,
   searchQuery, 
   onSearchChange, 
   onCopy, 
@@ -102,34 +104,10 @@ const MainContent = ({
 
   const isMac = typeof navigator !== 'undefined' && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform || navigator.userAgent);
 
-  // Filtering logic
-  const query = searchQuery.toLowerCase().trim();
-  
-  const filteredSections = sections.map((sec, secIdx) => {
-    if (!query) {
-      return { ...sec, originalIndex: secIdx, matchedButtons: sec.sectionButtons };
-    }
-    
-    const matchedButtons = sec.sectionButtons.filter(btn => 
-      btn.buttonName.toLowerCase().includes(query) || 
-      btn.pasteValue.toLowerCase().includes(query)
-    );
-    
-    const sectionNameMatches = sec.sectionName.toLowerCase().includes(query);
-    
-    if (sectionNameMatches || matchedButtons.length > 0) {
-      return {
-        ...sec,
-        originalIndex: secIdx,
-        matchedButtons: matchedButtons.length > 0 ? matchedButtons : sec.sectionButtons
-      };
-    }
-    
-    return null;
-  }).filter(Boolean);
+  const filteredSections = searchSections(sections, searchQuery, usage);
 
   const handleCopyClick = (btn, key) => {
-    onCopy(btn.buttonName, btn.pasteValue);
+    onCopy(btn);
     setCopiedKey(key);
     setTimeout(() => {
       setCopiedKey((prev) => (prev === key ? null : prev));

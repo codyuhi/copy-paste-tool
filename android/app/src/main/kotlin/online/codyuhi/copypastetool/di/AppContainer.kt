@@ -10,6 +10,7 @@ import online.codyuhi.copypastetool.data.api.SablierInterceptor
 import online.codyuhi.copypastetool.data.db.AppDatabase
 import online.codyuhi.copypastetool.data.repository.CopyPasteRepository
 import online.codyuhi.copypastetool.data.repository.SettingsRepository
+import online.codyuhi.copypastetool.data.repository.UsageStore
 import online.codyuhi.copypastetool.data.sync.RoomSyncStore
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -65,7 +66,8 @@ class AppContainer(val context: Context) {
             syncStore = RoomSyncStore(database, json),
             api = api,
             settingsRepository = settingsRepository,
-            sablierInterceptor = sablierInterceptor
+            sablierInterceptor = sablierInterceptor,
+            usageStore = UsageStore(context)
         )
     }
 }

@@ -1,5 +1,6 @@
 package online.codyuhi.copypastetool.data.repository
 
+import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,12 +21,14 @@ import online.codyuhi.copypastetool.data.db.SectionEntity
 import online.codyuhi.copypastetool.data.model.HistoryItem
 import online.codyuhi.copypastetool.data.model.LoginRequest
 import online.codyuhi.copypastetool.data.model.RegisterRequest
+import online.codyuhi.copypastetool.data.model.Usage
 import online.codyuhi.copypastetool.data.sync.ApiSyncRemote
 import online.codyuhi.copypastetool.data.sync.SyncEngine
 import online.codyuhi.copypastetool.data.sync.SyncHttpException
 import online.codyuhi.copypastetool.data.sync.SyncStore
 import retrofit2.Response
 import java.io.IOException
+import java.util.UUID
 
 data class SectionWithButtons(
     val section: SectionEntity,
@@ -45,6 +48,7 @@ class CopyPasteRepository(
     private val api: CopyPasteApi,
     private val settingsRepository: SettingsRepository,
     private val sablierInterceptor: SablierInterceptor,
+    private val usageStore: UsageStore,
     private val scope: CoroutineScope = CoroutineScope(Dispatchers.IO),
     private val lihimStore: LihimStore = LihimStore(),
 ) {
@@ -81,6 +85,35 @@ class CopyPasteRepository(
         combine(_isLihim, copyPasteDao.observeFavorites(), lihimStore.sections) { lihim, room, hidden ->
             if (lihim) lihimStore.favorites(hidden) else room
         }
+
+    /** Copies per snippet ID, from all devices. Nothing copied in lihim is counted. */
+    val usage: Flow<Map<String, Usage>> = usageStore.totals
+
+    /** Counts a copy. It is sent along with the next sync that contacts the server. */
+    fun recordCopy(snippetUid: String) {
+        if (_isLihim.value || snippetUid.isEmpty()) return
+        scope.launch { usageStore.update { it.recorded(snippetUid, System.currentTimeMillis()) } }
+    }
+
+    /** Forgets all usage on every device. Without an account there is only this one. */
+    suspend fun clearUsage() = syncLock.withLock {
+        val userId = settingsRepository.userId.firstOrNull().orEmpty()
+        val epoch = if (userId.isEmpty()) null else api.clearUsage(authHeader()).orThrow().epoch
+        usageStore.update { it.copy(userId = userId, epoch = epoch, own = emptyMap(), others = emptyMap()) }
+    }
+
+    private suspend fun syncUsage(auth: String, userId: String) {
+        try {
+            val sent = usageStore.update { it.forUser(userId) { UUID.randomUUID().toString() } }
+            val answer = api.putUsage(auth, sent.toUpload()).orThrow()
+            usageStore.update { it.synced(sent, answer) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // The totals go out with a later sync. The library itself was synced.
+            Log.w("CopyPasteRepository", "Usage sync failed: ${e.message}")
+        }
+    }
 
     val templateValues: Flow<Map<String, String>> = settingsRepository.templateValues
 
@@ -346,7 +379,10 @@ class CopyPasteRepository(
             if (!quiet) _syncStatus.value = SyncStatus.Syncing
             try {
                 val contacted = SyncEngine(syncStore, ApiSyncRemote(api, "Bearer $token")).sync(userId, pull)
-                if (contacted) settingsRepository.setLastSyncTime(System.currentTimeMillis())
+                if (contacted) {
+                    settingsRepository.setLastSyncTime(System.currentTimeMillis())
+                    syncUsage("Bearer $token", userId)
+                }
                 _syncStatus.value = if (quiet) SyncStatus.Idle else SyncStatus.Success("Synced with homelab")
                 Result.success(Unit)
             } catch (e: CancellationException) {

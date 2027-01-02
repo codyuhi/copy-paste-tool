@@ -73,6 +73,8 @@ func (h *Handler) Routes() chi.Router {
 		protected.Get("/auth/me", h.Me)
 		protected.Get("/data", h.GetData)
 		protected.Put("/data", h.PutData)
+		protected.Put("/usage", h.PutUsage)
+		protected.Delete("/usage", h.ClearUsage)
 		h.historyRoutes(protected, h.regularLibrary)
 	})
 

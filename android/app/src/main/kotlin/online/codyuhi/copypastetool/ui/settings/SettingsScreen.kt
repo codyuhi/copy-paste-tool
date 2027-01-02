@@ -47,6 +47,7 @@ import online.codyuhi.copypastetool.ui.components.CedarButton
 import online.codyuhi.copypastetool.ui.components.CedarCard
 import online.codyuhi.copypastetool.ui.components.CedarDangerButton
 import online.codyuhi.copypastetool.ui.components.CedarOutlinedButton
+import online.codyuhi.copypastetool.ui.components.DeleteConfirmationDialog
 import online.codyuhi.copypastetool.ui.components.Lucide
 import online.codyuhi.copypastetool.ui.theme.Cedar
 import online.codyuhi.copypastetool.ui.theme.MonoSmall
@@ -64,6 +65,7 @@ fun SettingsScreen(
     onLogout: () -> Unit,
     onSyncNow: () -> Unit,
     onOpenTrash: () -> Unit,
+    onClearUsage: (() -> Unit)?,
     onClearMessages: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -83,6 +85,7 @@ fun SettingsScreen(
         }
     }
 
+    var confirmClearUsage by remember { mutableStateOf(false) }
     var authMode by remember { mutableStateOf("login") } // "login" | "register"
     var usernameInput by remember { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
@@ -303,6 +306,29 @@ fun SettingsScreen(
                 }
             }
 
+            if (onClearUsage != null) {
+                CedarCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "Recent & Most Used",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Cedar.colors.ink,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "The app counts how often you copy each snippet to fill these lists.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Cedar.colors.ink3
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    CedarOutlinedButton(
+                        text = "Clear Usage Data",
+                        onClick = { confirmClearUsage = true },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
             // Homelab Info Section
             CedarCard(modifier = Modifier.fillMaxWidth()) {
                 Text(
@@ -321,6 +347,19 @@ fun SettingsScreen(
                 InfoRow(label = "App Architecture", value = "Single-Activity MVVM + UDF")
             }
         }
+    }
+
+    if (confirmClearUsage && onClearUsage != null) {
+        DeleteConfirmationDialog(
+            title = "Clear Usage Data",
+            message = "This empties the Recent and Most used lists on all your devices. Your snippets and favorites are kept.",
+            confirmText = "Clear",
+            onConfirm = {
+                confirmClearUsage = false
+                onClearUsage()
+            },
+            onDismiss = { confirmClearUsage = false }
+        )
     }
 }
 

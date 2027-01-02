@@ -8,11 +8,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import online.codyuhi.copypastetool.data.db.ButtonEntity
 import online.codyuhi.copypastetool.data.db.SectionEntity
 import online.codyuhi.copypastetool.data.repository.CopyPasteRepository
 import online.codyuhi.copypastetool.data.repository.SectionWithButtons
 import online.codyuhi.copypastetool.data.repository.SyncStatus
 import online.codyuhi.copypastetool.domain.NamedText
+import online.codyuhi.copypastetool.domain.searchSections
 import online.codyuhi.copypastetool.ui.components.TemplateContext
 
 data class SnippetsUiState(
@@ -36,27 +38,14 @@ class SnippetsViewModel(
     private val filteredSections = combine(
         repository.sectionsWithButtons,
         _searchQuery,
-        _selectedSectionFilter
-    ) { sections, query, filter ->
-        val filtered = sections.mapNotNull { secWithBtns ->
-            if (filter != null && secWithBtns.section.id != filter) {
-                return@mapNotNull null
-            }
-
-            val matchingButtons = if (query.isBlank()) {
-                secWithBtns.buttons
-            } else {
-                secWithBtns.buttons.filter { btn ->
-                    btn.buttonName.contains(query, ignoreCase = true) ||
-                        btn.pasteValue.contains(query, ignoreCase = true)
-                }
-            }
-
-            if (matchingButtons.isNotEmpty() || (query.isBlank() && filter == secWithBtns.section.id)) {
-                secWithBtns.copy(buttons = matchingButtons)
-            } else {
-                null
-            }
+        _selectedSectionFilter,
+        repository.usage
+    ) { sections, query, filter, usage ->
+        val inFilter = sections.filter { filter == null || it.section.id == filter }
+        val filtered = if (query.isBlank()) {
+            inFilter.filter { it.buttons.isNotEmpty() || filter != null }
+        } else {
+            searchSections(inFilter, query, usage)
         }
         Triple(filtered, sections.map { it.section }, query to filter)
     }
@@ -107,8 +96,9 @@ class SnippetsViewModel(
         _selectedSectionFilter.value = if (_selectedSectionFilter.value == sectionId) null else sectionId
     }
 
-    fun onSnippetCopied(name: String) {
-        _toastMessage.value = "Copied \"$name\" to clipboard"
+    fun onSnippetCopied(button: ButtonEntity) {
+        repository.recordCopy(button.uid)
+        _toastMessage.value = "Copied \"${button.buttonName}\" to clipboard"
     }
 
     fun clearToast() {

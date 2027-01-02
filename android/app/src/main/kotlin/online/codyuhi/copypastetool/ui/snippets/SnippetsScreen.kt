@@ -73,7 +73,7 @@ fun SnippetsScreen(
     state: SnippetsUiState,
     onSearchChange: (String) -> Unit,
     onSectionFilterChange: (Long?) -> Unit,
-    onCopy: (String) -> Unit,
+    onCopy: (ButtonEntity) -> Unit,
     onToggleFavorite: (buttonId: Long, isFavorite: Boolean) -> Unit,
     onAddSnippet: (name: String, value: String, sectionId: Long, isFavorite: Boolean) -> Unit,
     onUpdateSnippet: (buttonId: Long, name: String, value: String, isFavorite: Boolean) -> Unit,
@@ -400,7 +400,7 @@ fun SnippetsScreen(
 }
 
 @Composable
-private fun FilterChip(
+internal fun FilterChip(
     label: String,
     isSelected: Boolean,
     onClick: () -> Unit,

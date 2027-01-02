@@ -24,6 +24,7 @@ const Modals = ({
   onImportData,
   onClearAll,
   onOpenTrash,
+  onClearUsage, // null when there is no usage data to clear
   history,
   keepDrafts, // whether unfinished text may be stored in this browser
   user,
@@ -459,6 +460,15 @@ const Modals = ({
                 Open Trash
               </button>
             </div>
+
+            {onClearUsage && (
+              <div className="settings-section">
+                <div className="settings-sec-title">Recent & Most used</div>
+                <button className="btn btn-cancel" style={{ width: '100%' }} onClick={onClearUsage}>
+                  Clear Usage Data
+                </button>
+              </div>
+            )}
 
             <div className="settings-section" style={{ borderLeft: '3px solid var(--danger-color)' }}>
               <div className="settings-sec-title" style={{ color: 'var(--danger-color)' }}>Danger Zone</div>

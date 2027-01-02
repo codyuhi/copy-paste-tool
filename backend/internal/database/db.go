@@ -80,6 +80,24 @@ func runMigrations(db *sql.DB) error {
 	);
 	CREATE INDEX IF NOT EXISTS idx_history_user ON history(user_id, private, created_at);
 	CREATE INDEX IF NOT EXISTS idx_history_expiry ON history(expires_at);
+
+	-- How often each device copied each snippet. Times are Unix milliseconds.
+	CREATE TABLE IF NOT EXISTS usage (
+		user_id TEXT NOT NULL,
+		device_id TEXT NOT NULL,
+		snippet_id TEXT NOT NULL,
+		count INTEGER NOT NULL,
+		last_copied_at INTEGER NOT NULL,
+		PRIMARY KEY (user_id, device_id, snippet_id),
+		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+	) WITHOUT ROWID;
+
+	-- Counts how often a user cleared their usage.
+	CREATE TABLE IF NOT EXISTS usage_epochs (
+		user_id TEXT PRIMARY KEY,
+		epoch INTEGER NOT NULL,
+		FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+	);
 	`
 
 	_, err := db.Exec(schema)

@@ -2,6 +2,7 @@ package online.codyuhi.copypastetool.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -123,6 +124,19 @@ class SettingsViewModel(
                 _successMessage.value = "Synced with homelab backend"
             } else {
                 _errorMessage.value = result.exceptionOrNull()?.message ?: "Sync failed"
+            }
+        }
+    }
+
+    fun clearUsage() {
+        viewModelScope.launch {
+            try {
+                copyPasteRepository.clearUsage()
+                _successMessage.value = "Cleared usage data"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _errorMessage.value = "Usage data was not cleared. Try again when you are online."
             }
         }
     }
