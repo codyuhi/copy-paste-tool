@@ -15,13 +15,16 @@ import online.codyuhi.copypastetool.ui.theme.ThemeMode
 
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
+/** Who is signed in. In its own file so that cloud backups can leave it out. */
+private val Context.sessionDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "session",
+    produceMigrations = { listOf(SessionMigration(it.dataStore)) }
+)
+
 class SettingsRepository(private val context: Context) {
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
-        val AUTH_TOKEN = stringPreferencesKey("auth_token")
-        val USERNAME = stringPreferencesKey("username")
-        val USER_ID = stringPreferencesKey("user_id")
         val LAST_SYNC_TIME = longPreferencesKey("last_sync_time")
         val TEMPLATE_VALUES = stringPreferencesKey("template_values")
         val LOCAL_NETWORK_GRANTED = booleanPreferencesKey("local_network_granted")
@@ -35,16 +38,16 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    val authToken: Flow<String?> = context.dataStore.data.map { prefs ->
-        prefs[Keys.AUTH_TOKEN]
+    val authToken: Flow<String?> = context.sessionDataStore.data.map { prefs ->
+        prefs[SessionKeys.AUTH_TOKEN]
     }
 
-    val username: Flow<String?> = context.dataStore.data.map { prefs ->
-        prefs[Keys.USERNAME]
+    val username: Flow<String?> = context.sessionDataStore.data.map { prefs ->
+        prefs[SessionKeys.USERNAME]
     }
 
-    val userId: Flow<String?> = context.dataStore.data.map { prefs ->
-        prefs[Keys.USER_ID]
+    val userId: Flow<String?> = context.sessionDataStore.data.map { prefs ->
+        prefs[SessionKeys.USER_ID]
     }
 
     val lastSyncTime: Flow<Long?> = context.dataStore.data.map { prefs ->
@@ -74,18 +77,18 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setAuth(token: String, username: String, userId: String) {
-        context.dataStore.edit { prefs ->
-            prefs[Keys.AUTH_TOKEN] = token
-            prefs[Keys.USERNAME] = username
-            prefs[Keys.USER_ID] = userId
+        context.sessionDataStore.edit { prefs ->
+            prefs[SessionKeys.AUTH_TOKEN] = token
+            prefs[SessionKeys.USERNAME] = username
+            prefs[SessionKeys.USER_ID] = userId
         }
     }
 
     suspend fun clearAuth() {
-        context.dataStore.edit { prefs ->
-            prefs.remove(Keys.AUTH_TOKEN)
-            prefs.remove(Keys.USERNAME)
-            prefs.remove(Keys.USER_ID)
+        context.sessionDataStore.edit { prefs ->
+            prefs.remove(SessionKeys.AUTH_TOKEN)
+            prefs.remove(SessionKeys.USERNAME)
+            prefs.remove(SessionKeys.USER_ID)
         }
     }
 

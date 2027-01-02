@@ -115,9 +115,9 @@ class SnippetsViewModel(
         }
     }
 
-    fun updateSnippet(buttonId: Long, name: String, value: String, isFavorite: Boolean) {
+    fun updateSnippet(buttonId: Long, name: String, value: String, sectionId: Long, isFavorite: Boolean) {
         viewModelScope.launch {
-            repository.updateButton(buttonId, name, value, isFavorite)
+            repository.updateButton(buttonId, name, value, sectionId, isFavorite)
             _toastMessage.value = "Updated \"$name\""
         }
     }

@@ -47,6 +47,9 @@
 - A default or first choice wins over the last value used. Only plain `{{name}}` fields are prefilled from memory (`cpt_template_vars` on the web, `template_values` in DataStore).
 - Snippets are found by exact name (the first match wins) within the current view, so lihim snippets can't be inserted from the regular view or the other way round.
 
+## Android backup
+- The sign-in token, username and user ID are in the `session` DataStore, which is left out of cloud backup (`data_extraction_rules.xml`). Keep secrets out of `settings`: that file is uploaded. `SessionMigration` moves the session of an app from before 1.5.1.
+
 ## Usage (Recent and Most used)
 - Every copy is counted per snippet ID. Each device keeps its own running totals (`cpt_usage` on the web, the `usage` DataStore on Android) and sends them whole with `PUT /api/usage`, so a retry counts nothing twice. The server adds the devices up.
 - Usage is sent only right after a library sync that contacted the server. A copy must never cause a request itself, because that would wake the backend.

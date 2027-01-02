@@ -277,22 +277,31 @@ class CopyPasteRepository(
         return id
     }
 
-    suspend fun updateButton(buttonId: Long, name: String, pasteValue: String, isFavorite: Boolean) {
+    /** Changing the section moves the snippet to the end of the new one. */
+    suspend fun updateButton(buttonId: Long, name: String, pasteValue: String, sectionId: Long, isFavorite: Boolean) {
         if (_isLihim.value) {
             lihimStore.updateButton(buttonId) { it.copy(buttonName = name.trim(), pasteValue = pasteValue, isFavorite = isFavorite) }
+            lihimStore.moveButton(buttonId, sectionId)
             pushLihim()
             return
         }
         val existing = copyPasteDao.getButtonById(buttonId) ?: return
+        // The chosen section may have been deleted by a sync in the meantime.
+        val moves = sectionId != existing.sectionId && copyPasteDao.getSectionById(sectionId) != null
         copyPasteDao.updateButton(
             existing.copy(
                 buttonName = name.trim(),
                 pasteValue = pasteValue,
-                isFavorite = isFavorite
+                isFavorite = isFavorite,
+                sectionId = if (moves) sectionId else existing.sectionId,
+                sortOrder = if (moves) nextSortOrder(sectionId) else existing.sortOrder
             )
         )
         triggerSyncAfterMutation()
     }
+
+    private suspend fun nextSortOrder(sectionId: Long): Int =
+        (copyPasteDao.getButtons().filter { it.sectionId == sectionId }.maxOfOrNull { it.sortOrder } ?: -1) + 1
 
     suspend fun deleteButton(buttonId: Long) {
         if (_isLihim.value) {

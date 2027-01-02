@@ -70,4 +70,21 @@ class LihimTest {
         store.clear()
         assertTrue(store.sections.value.isEmpty())
     }
+
+    @Test
+    fun movesASnippetToTheEndOfAnotherSection() {
+        val store = LihimStore()
+        val from = store.addSection("From")
+        val to = store.addSection("To")
+        val moved = store.addButton(from, "Moved", "v")
+        store.addButton(to, "First", "v")
+        fun names() = store.sections.value.map { s -> s.buttons.map { it.buttonName } }
+
+        store.moveButton(moved, 999)
+        store.moveButton(moved, from)
+        assertEquals(listOf(listOf("Moved"), listOf("First")), names())
+        store.moveButton(moved, to)
+        assertEquals(listOf(emptyList(), listOf("First", "Moved")), names())
+        assertEquals(to, store.sections.value[1].buttons.last().sectionId)
+    }
 }

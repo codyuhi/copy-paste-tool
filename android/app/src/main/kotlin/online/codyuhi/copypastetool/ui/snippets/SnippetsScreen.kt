@@ -76,7 +76,7 @@ fun SnippetsScreen(
     onCopy: (ButtonEntity) -> Unit,
     onToggleFavorite: (buttonId: Long, isFavorite: Boolean) -> Unit,
     onAddSnippet: (name: String, value: String, sectionId: Long, isFavorite: Boolean) -> Unit,
-    onUpdateSnippet: (buttonId: Long, name: String, value: String, isFavorite: Boolean) -> Unit,
+    onUpdateSnippet: (buttonId: Long, name: String, value: String, sectionId: Long, isFavorite: Boolean) -> Unit,
     onDeleteSnippet: (buttonId: Long) -> Unit,
     onShowHistory: ((ButtonEntity) -> Unit)?,
     onAddSection: (name: String) -> Unit,
@@ -356,7 +356,7 @@ fun SnippetsScreen(
             onDismiss = { snippetToEdit = null },
             onSave = { name, value, secId, isFav ->
                 snippetToEdit = null
-                onUpdateSnippet(btn.id, name, value, isFav)
+                onUpdateSnippet(btn.id, name, value, secId, isFav)
             }
         )
     }

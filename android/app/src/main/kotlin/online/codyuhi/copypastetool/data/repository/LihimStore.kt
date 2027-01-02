@@ -111,6 +111,25 @@ class LihimStore {
         }
     }
 
+    fun moveButton(buttonId: Long, sectionId: Long) {
+        _sections.update { list ->
+            val button = list.flatMap { it.buttons }.find { it.id == buttonId }
+            if (button == null || button.sectionId == sectionId || list.none { it.section.id == sectionId }) return@update list
+            list.map { s ->
+                when (s.section.id) {
+                    button.sectionId -> s.copy(buttons = s.buttons - button)
+                    sectionId -> s.copy(
+                        buttons = s.buttons + button.copy(
+                            sectionId = sectionId,
+                            sortOrder = (s.buttons.maxOfOrNull { it.sortOrder } ?: -1) + 1
+                        )
+                    )
+                    else -> s
+                }
+            }
+        }
+    }
+
     fun deleteButton(buttonId: Long) {
         _sections.update { list -> list.map { s -> s.copy(buttons = s.buttons.filterNot { it.id == buttonId }) } }
     }

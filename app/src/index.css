@@ -136,6 +136,7 @@ button, a, input, textarea {
 
 .header-left {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: 14px;
 }
@@ -163,6 +164,9 @@ button, a, input, textarea {
 
 .brand-title {
   font-family: var(--font-title);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 20px;
   font-weight: 700;
   letter-spacing: -0.5px;
@@ -196,6 +200,7 @@ button, a, input, textarea {
 
 .header-right {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 12px;
 }
@@ -210,6 +215,7 @@ button, a, input, textarea {
 /* User & Sync Indicators */
 .sync-indicator {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   gap: 5px;
   font-size: 12px;
@@ -272,6 +278,7 @@ button, a, input, textarea {
 
 .btn-auth-logout {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   gap: 5px;
   padding: 5px 10px;
@@ -1703,6 +1710,10 @@ dialog::backdrop {
     padding: var(--sat) 16px 0 16px;
   }
 
+  .brand-version {
+    display: none;
+  }
+
   /* Hide panes by default, reveal according to active tab */
   .app-sidebar,
   .app-main,
@@ -1742,6 +1753,16 @@ dialog::backdrop {
 
 /* Compact Mobile Screens (< 640px) */
 @media (max-width: 640px) {
+  /* No room for these. The menu also has the username and Sign Out. */
+  .app-header .user-badge,
+  .app-header .btn-auth-logout {
+    display: none;
+  }
+
+  .header-left {
+    gap: 8px;
+  }
+
   .search-wrapper {
     padding: 14px 16px;
   }

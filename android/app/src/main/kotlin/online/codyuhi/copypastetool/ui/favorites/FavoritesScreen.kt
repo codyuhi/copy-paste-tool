@@ -50,7 +50,7 @@ fun FavoritesScreen(
     onSelectList: (QuickList) -> Unit,
     onCopy: (ButtonEntity) -> Unit,
     onToggleFavorite: (buttonId: Long, isFavorite: Boolean) -> Unit,
-    onUpdateSnippet: (buttonId: Long, name: String, value: String, isFavorite: Boolean) -> Unit,
+    onUpdateSnippet: (buttonId: Long, name: String, value: String, sectionId: Long, isFavorite: Boolean) -> Unit,
     onDeleteSnippet: (buttonId: Long) -> Unit,
     onShowHistory: ((ButtonEntity) -> Unit)?,
     onClearToast: () -> Unit,
@@ -203,7 +203,7 @@ fun FavoritesScreen(
             onDismiss = { snippetToEdit = null },
             onSave = { name, value, secId, isFav ->
                 snippetToEdit = null
-                onUpdateSnippet(btn.id, name, value, isFav)
+                onUpdateSnippet(btn.id, name, value, secId, isFav)
             }
         )
     }
