@@ -252,8 +252,12 @@ func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 		"SELECT id, username, created_at, updated_at FROM users WHERE id = ?",
 		user.ID,
 	).Scan(&fullUser.ID, &fullUser.Username, &fullUser.CreatedAt, &fullUser.UpdatedAt)
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) {
 		respondError(w, http.StatusNotFound, "User not found")
+		return
+	}
+	if err != nil { // clients sign out on a 404, so don't report a database error as one
+		respondError(w, http.StatusInternalServerError, "Could not load user")
 		return
 	}
 	fullUser.IsAdmin = h.isAdmin(fullUser.Username)

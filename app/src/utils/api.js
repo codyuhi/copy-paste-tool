@@ -118,8 +118,13 @@ export const apiGetMe = async () => {
   });
 
   if (!res.ok) {
-    clearAuth();
-    return null;
+    // A 401, or the API's own JSON 404 for a deleted account, ends the session.
+    const isJson = (res.headers.get('Content-Type') || '').includes('application/json');
+    if (res.status === 401 || (res.status === 404 && isJson)) {
+      clearAuth();
+      return null;
+    }
+    throw new Error('Could not reach the server');
   }
 
   const data = await res.json();
